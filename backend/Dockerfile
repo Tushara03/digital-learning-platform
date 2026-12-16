@@ -9,7 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     unzip \
     git \
     && pecl install mongodb-1.19.4 \
-    && docker-php-ext-enable mongodb zip \
+    && docker-php-ext-install zip \
+    && docker-php-ext-enable mongodb \
     && a2enmod rewrite headers \
     && rm -rf /var/lib/apt/lists/*
 
