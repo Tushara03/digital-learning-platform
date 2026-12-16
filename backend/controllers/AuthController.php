@@ -1,6 +1,7 @@
 <?php
 namespace App\Controllers;
 
+use App\Config\JWTConfig;
 use App\Services\MongoDBService;
 use App\Utils\Response;
 
@@ -10,10 +11,10 @@ class AuthController {
 
     public function __construct() {
         $this->mongo = new MongoDBService();
-        $this->secretKey = getenv('JWT_SECRET') ?: 'karnataka_rural_learning_secret_token_key_2026';
+        $this->secretKey = JWTConfig::getSecret();
     }
 
-    // Student & Admin login verifying against MongoDB Community Server
+    // Student & Admin login verifying against MongoDB
     public function login() {
         $input = json_decode(file_get_contents('php://input'), true) ?: [];
         $email = strtolower(trim($input['email'] ?? ''));
@@ -31,7 +32,6 @@ class AuthController {
         }
 
         if ($role === 'admin') {
-            // Admin authentication from MongoDB 'admins' collection
             $user = $this->mongo->findOne('admins', ['email' => $email]);
             if (!$user) {
                 Response::error('Invalid administrator credentials', 401);
@@ -46,14 +46,12 @@ class AuthController {
 
             $userRole = 'admin';
         } else {
-            // Student authentication from MongoDB 'students' collection
             $user = $this->mongo->findOne('students', ['email' => $email]);
             if (!$user) {
                 Response::error('Invalid student email or password. Please check your credentials or register.', 401);
                 return;
             }
 
-            // Check if student account is deactivated
             if (isset($user['status']) && $user['status'] === 'disabled') {
                 Response::error('Your student account has been deactivated by the administrator. Please contact your school.', 403);
                 return;
@@ -68,17 +66,17 @@ class AuthController {
             $userRole = 'student';
         }
 
-        // Remove password hashes from response
         unset($user['passwordHash']);
         unset($user['password_hash']);
 
-        // Generate secure server-side session token
         $issuedAt = time();
-        $expiresAt = $issuedAt + (86400 * 7); // 7-day session
+        $expiresAt = $issuedAt + JWTConfig::$expiration;
+        $userId = $user['id'] ?? $user['studentId'] ?? $user['adminId'];
         $payload = [
-            'id' => $user['id'] ?? $user['studentId'] ?? $user['adminId'],
+            'id' => $userId,
             'email' => $user['email'],
             'role' => $userRole,
+            'jti' => bin2hex(random_bytes(8)),
             'iat' => $issuedAt,
             'exp' => $expiresAt
         ];
@@ -90,15 +88,15 @@ class AuthController {
         // Save active session in MongoDB sessions collection
         try {
             $this->mongo->insertOne('sessions', [
-                'userId' => $payload['id'],
+                'userId' => $userId,
                 'email' => $payload['email'],
                 'role' => $userRole,
-                'token' => $sessionToken,
+                'tokenHash' => hash('sha256', $sessionToken),
                 'expiresAt' => date('c', $expiresAt),
                 'ip' => $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
             ]);
         } catch (\Throwable $e) {
-            // non-fatal
+            error_log('Session store warning: ' . $e->getMessage());
         }
 
         Response::success([
@@ -113,11 +111,13 @@ class AuthController {
         ], 'Login successful');
     }
 
-    // Secure logout - invalidates session
+    // Secure logout - invalidates session in MongoDB
     public function logout() {
         $token = $this->getBearerToken();
         if ($token) {
             try {
+                $this->mongo->deleteOne('sessions', ['tokenHash' => hash('sha256', $token)]);
+                // Legacy cleanup if older plain token exists
                 $this->mongo->deleteOne('sessions', ['token' => $token]);
             } catch (\Throwable $e) {
                 // non-fatal
@@ -139,16 +139,20 @@ class AuthController {
         Response::success(['user' => $user]);
     }
 
-    // Helper: extract Bearer token from header
+    // Helper: extract Bearer token from Apache/CGI/Nginx headers
     private function getBearerToken() {
         $authHeader = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
-        if (preg_match('/Bearer\s(\S+)/', $authHeader, $matches)) {
+        if (empty($authHeader) && function_exists('apache_request_headers')) {
+            $headers = apache_request_headers();
+            $authHeader = $headers['Authorization'] ?? $headers['authorization'] ?? '';
+        }
+        if (preg_match('/Bearer\s+(\S+)/i', $authHeader, $matches)) {
             return $matches[1];
         }
         return $_GET['token'] ?? null;
     }
 
-    // Helper: validate token and return user
+    // Helper: validate token signature, expiry, and active user record
     public function getAuthenticatedUser() {
         $token = $this->getBearerToken();
         if (!$token) return null;
@@ -168,6 +172,13 @@ class AuthController {
         }
 
         $collection = ($payload['role'] === 'admin') ? 'admins' : 'students';
-        return $this->mongo->findOne($collection, ['id' => $payload['id']]);
+        $user = $this->mongo->findOne($collection, ['id' => $payload['id']]);
+        if (!$user) {
+            return null;
+        }
+        if ($collection === 'students' && ($user['status'] ?? 'active') === 'disabled') {
+            return null;
+        }
+        return $user;
     }
 }

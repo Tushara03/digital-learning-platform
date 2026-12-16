@@ -15,24 +15,24 @@ class Database {
     private $dbName = 'rural_learning_platform';
 
     private function __construct() {
-        $uri = getenv('MONGODB_URI') ?: "mongodb://{$this->host}:{$this->port}";
-        $dbName = getenv('MONGODB_DATABASE') ?: $this->dbName;
-        $this->dbName = $dbName;
+        $uri = getenv('MONGODB_URI') ?: ($_ENV['MONGODB_URI'] ?? "mongodb://{$this->host}:{$this->port}");
+        $dbName = getenv('MONGODB_DATABASE') ?: ($_ENV['MONGODB_DATABASE'] ?? $this->dbName);
+        $this->dbName = trim($dbName);
 
         if (class_exists('MongoDB\Client')) {
             try {
-                $this->client = new \MongoDB\Client($uri);
+                $this->client = new \MongoDB\Client($uri, [
+                    'serverSelectionTimeoutMS' => 5000,
+                    'connectTimeoutMS' => 5000,
+                ]);
                 $this->database = $this->client->selectDatabase($this->dbName);
-                
-                // Ensure unique index on email for students
-                $this->ensureIndexes();
             } catch (\Throwable $e) {
                 error_log("MongoDB Connection Error: " . $e->getMessage());
             }
         }
     }
 
-    private function ensureIndexes() {
+    public function ensureIndexes() {
         try {
             if ($this->database) {
                 // Enforce unique email addresses through a MongoDB unique index
@@ -46,7 +46,19 @@ class Database {
                 );
             }
         } catch (\Throwable $e) {
-            // Index may already exist
+            error_log("MongoDB Index Warning: " . $e->getMessage());
+        }
+    }
+
+    public function ping() {
+        if (!$this->database) {
+            return false;
+        }
+        try {
+            $this->database->command(['ping' => 1]);
+            return true;
+        } catch (\Throwable $e) {
+            return false;
         }
     }
 

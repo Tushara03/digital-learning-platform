@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const Navbar = ({ activeTab, setActiveTab, onOpenClassSelect }) => {
-  const { currentUser, logout, switchRole } = useAuth();
+  const { currentUser, logout, switchRole, canSwitchRole } = useAuth();
   const { language, setLanguage, t, availableLanguages } = useLanguage();
   const [showLangMenu, setShowLangMenu] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -109,27 +109,29 @@ export const Navbar = ({ activeTab, setActiveTab, onOpenClassSelect }) => {
           </button>
         )}
 
-        {/* Role Toggle Pill */}
-        <button
-          onClick={() => switchRole(isAdmin ? 'student' : 'admin')}
-          title="Switch view between Student and Admin"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '5px',
-            padding: '5px 10px',
-            background: isAdmin ? 'rgba(43, 209, 199, 0.12)' : 'rgba(255, 255, 255, 0.05)',
-            border: `1px solid ${isAdmin ? 'rgba(43, 209, 199, 0.3)' : 'rgba(255, 255, 255, 0.1)'}`,
-            borderRadius: '9999px',
-            color: isAdmin ? '#2BD1C7' : '#9CA3AF',
-            fontSize: '11.5px',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
-        >
-          {isAdmin ? <Shield size={12} /> : <User size={12} />}
-          <span>{isAdmin ? 'Admin' : 'Student'}</span>
-        </button>
+        {/* Role Toggle Pill (Visible strictly to authenticated Administrators for student-view preview) */}
+        {canSwitchRole && (
+          <button
+            onClick={() => switchRole(isAdmin ? 'student' : 'admin')}
+            title={isAdmin ? 'Preview Student View' : 'Return to Admin View'}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '5px 10px',
+              background: isAdmin ? 'rgba(43, 209, 199, 0.12)' : 'rgba(200, 245, 53, 0.12)',
+              border: `1px solid ${isAdmin ? 'rgba(43, 209, 199, 0.3)' : 'rgba(200, 245, 53, 0.3)'}`,
+              borderRadius: '9999px',
+              color: isAdmin ? '#2BD1C7' : 'var(--accent-lime)',
+              fontSize: '11.5px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            {isAdmin ? <Shield size={12} /> : <User size={12} />}
+            <span>{isAdmin ? 'Admin (Preview Student)' : 'Return to Admin'}</span>
+          </button>
+        )}
 
         {/* Language Selector Dropdown */}
         <div style={{ position: 'relative' }}>

@@ -6,9 +6,20 @@ use App\Utils\Response;
 
 class QuizController {
     private $mongo;
+    private $auth;
 
     public function __construct() {
         $this->mongo = new MongoDBService();
+        $this->auth = new AuthController();
+    }
+
+    private function requireAdmin() {
+        $user = $this->auth->getAuthenticatedUser();
+        if (!$user || ($user['role'] ?? '') !== 'admin') {
+            Response::error('Access denied. Administrator privileges required.', 403);
+            exit;
+        }
+        return $user;
     }
 
     public function index() {
@@ -32,8 +43,13 @@ class QuizController {
     }
 
     public function submit($id) {
-        $input = json_decode(file_get_contents('php://input'), true);
-        $studentId = $input['studentId'] ?? '';
+        $user = $this->auth->getAuthenticatedUser();
+        if (!$user) {
+            Response::error('Authentication required.', 401);
+        }
+
+        $input = json_decode(file_get_contents('php://input'), true) ?: [];
+        $studentId = $input['studentId'] ?? ($user['id'] ?? '');
         $answers = $input['answers'] ?? [];
 
         $quiz = $this->mongo->findOne('quizzes', ['id' => $id]);
@@ -78,7 +94,8 @@ class QuizController {
     }
 
     public function store() {
-        $input = json_decode(file_get_contents('php://input'), true);
+        $this->requireAdmin();
+        $input = json_decode(file_get_contents('php://input'), true) ?: [];
         if (empty($input['title']) || empty($input['classId']) || empty($input['subjectCode'])) {
             Response::error('Missing required fields for quiz', 400);
         }
@@ -88,12 +105,14 @@ class QuizController {
     }
 
     public function update($id) {
-        $input = json_decode(file_get_contents('php://input'), true);
-        $updated = $this->mongo->updateOne('quizzes', ['id' => $id], $input);
+        $this->requireAdmin();
+        $input = json_decode(file_get_contents('php://input'), true) ?: [];
+        $this->mongo->updateOne('quizzes', ['id' => $id], $input);
         Response::success([], 'Quiz updated successfully');
     }
 
     public function destroy($id) {
+        $this->requireAdmin();
         $this->mongo->deleteOne('quizzes', ['id' => $id]);
         Response::success([], 'Quiz deleted successfully');
     }

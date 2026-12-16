@@ -1,24 +1,26 @@
 <?php
 require_once __DIR__ . '/vendor/autoload.php';
+require_once __DIR__ . '/config/env.php';
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/services/MongoDBService.php';
 
+use App\Config\Database;
 use App\Services\MongoDBService;
 
-echo "Seeding MongoDB Community Server database 'rural_learning_platform'...\n";
+echo "Seeding MongoDB database...\n";
 
+$dbInstance = Database::getInstance();
 $mongo = new MongoDBService();
 $db = $mongo->getDatabase();
 
-if (!$db) {
+if (!$db || !$dbInstance->ping()) {
     echo "ERROR: Unable to connect to MongoDB server!\n";
     exit(1);
 }
 
 // 0. Ensure unique indexes on email
 echo "Ensuring unique indexes on students and admins collections...\n";
-$db->selectCollection('students')->createIndex(['email' => 1], ['unique' => true, 'name' => 'unique_student_email']);
-$db->selectCollection('admins')->createIndex(['email' => 1], ['unique' => true, 'name' => 'unique_admin_email']);
+$dbInstance->ensureIndexes();
 echo "✓ MongoDB unique indexes configured on email.\n";
 
 // 1. Classes 1 to 7

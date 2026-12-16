@@ -57,18 +57,48 @@ class GrokService {
             'content' => $userMessage
         ];
 
-        // If no API key configured, return friendly guidance message
-        if (empty($this->apiKey)) {
+        // If no valid xAI key configured, try free open-source GPT endpoint before local teacher fallback
+        if (empty($this->apiKey) || strpos($this->apiKey, 'your_') === 0 || strpos($this->apiKey, 'xai-') !== 0) {
+            $ossReply = $this->callOpenSourceFallback($formattedMessages);
+            if ($ossReply) {
+                return $ossReply;
+            }
             return [
                 'success' => true,
                 'message' => $this->getFallbackTeacherResponse($userMessage, $className, $subjectCode, $subjectName, $unitTitle, $preferredLang),
-                'model' => 'grok-4.7 (offline-ready teacher mode)',
-                'note' => 'To connect directly with live xAI Grok servers, configure your GROK_API_KEY in backend/.env'
+                'model' => 'Guru AI Tutor (Offline-Ready Teacher Mode)'
             ];
         }
 
         // Call xAI Responses API (with fallback to Chat Completions if required by gateway)
         return $this->callXaiApi($formattedMessages);
+    }
+
+    private function callOpenSourceFallback($messages) {
+        $ch = curl_init('https://text.pollinations.ai/');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+            'messages' => $messages,
+            'model' => 'openai',
+            'temperature' => 0.5
+        ]));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($httpCode >= 200 && $httpCode < 300 && !empty($response) && stripos($response, '<!DOCTYPE html>') === false) {
+            return [
+                'success' => true,
+                'message' => trim($response),
+                'model' => 'GPT OSS (Open-Source Free Model)'
+            ];
+        }
+        return null;
     }
 
     private function callXaiApi($messages) {

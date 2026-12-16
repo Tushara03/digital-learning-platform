@@ -5,7 +5,7 @@ import { useLanguage } from '../context/LanguageContext';
 import { api } from '../services/api';
 
 export const SelectClassPage = ({ onClassSelected }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, refreshCurrentUser } = useAuth();
   const { t } = useLanguage();
   const [selectedClassId, setSelectedClassId] = useState(currentUser?.classId || 'c1');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -80,6 +80,7 @@ export const SelectClassPage = ({ onClassSelected }) => {
     setIsSubmitting(true);
     try {
       await api.selectStudentClass(currentUser.id, selectedClassId);
+      refreshCurrentUser?.();
       if (onClassSelected) {
         onClassSelected(selectedClassId);
       }

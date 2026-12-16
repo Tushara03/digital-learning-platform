@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState } from 'react';
 import { api } from '../services/api';
 import { storage } from '../services/storage';
 
@@ -6,11 +6,16 @@ const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
   const [currentUser, setCurrentUser] = useState(() => storage.getCurrentUser());
+  const [adminPreviewBackup, setAdminPreviewBackup] = useState(() => {
+    return JSON.parse(localStorage.getItem('dlp_admin_session_backup') || 'null');
+  });
   const [loading, setLoading] = useState(false);
 
   const login = async (email, password, role) => {
     setLoading(true);
     try {
+      localStorage.removeItem('dlp_admin_session_backup');
+      setAdminPreviewBackup(null);
       const res = await api.login(email, password, role);
       if (res.success) {
         setCurrentUser(res.user);
@@ -27,8 +32,6 @@ export const AuthProvider = ({ children }) => {
     try {
       const res = await api.registerStudent(studentData);
       if (res.success) {
-        storage.setCurrentUser(res.student);
-        setCurrentUser(res.student);
         return { success: true, student: res.student };
       }
       return { success: false, message: res.message };
@@ -41,24 +44,52 @@ export const AuthProvider = ({ children }) => {
 
   const logout = () => {
     api.logout();
+    setAdminPreviewBackup(null);
     setCurrentUser(null);
   };
 
+  const refreshCurrentUser = () => {
+    setCurrentUser(storage.getCurrentUser());
+  };
+
+  // Only allow an authenticated Administrator to preview Student view & return to Admin
   const switchRole = (newRole) => {
-    if (newRole === 'admin') {
-      const admin = JSON.parse(localStorage.getItem('dlp_admin_v1'));
-      storage.setCurrentUser(admin);
-      setCurrentUser(admin);
-    } else {
+    if (newRole === 'student' && currentUser?.role === 'admin') {
+      localStorage.setItem('dlp_admin_session_backup', JSON.stringify(currentUser));
+      setAdminPreviewBackup(currentUser);
       const students = storage.getStudents();
-      const student = students[0];
-      storage.setCurrentUser(student);
-      setCurrentUser(student);
+      const previewStudent = students[0] || {
+        id: 's1',
+        name: 'Preview Student',
+        email: 'hammad@rurallearn.in',
+        role: 'student',
+        classId: 'c5',
+        className: 'Class 5',
+        classStd: '5th STD'
+      };
+      storage.setCurrentUser(previewStudent);
+      setCurrentUser(previewStudent);
+    } else if (newRole === 'admin' && adminPreviewBackup?.role === 'admin') {
+      localStorage.removeItem('dlp_admin_session_backup');
+      storage.setCurrentUser(adminPreviewBackup);
+      setCurrentUser(adminPreviewBackup);
+      setAdminPreviewBackup(null);
     }
   };
 
+  const canSwitchRole = currentUser?.role === 'admin' || adminPreviewBackup?.role === 'admin';
+
   return (
-    <AuthContext.Provider value={{ currentUser, login, register, logout, switchRole, loading }}>
+    <AuthContext.Provider value={{
+      currentUser,
+      login,
+      register,
+      logout,
+      refreshCurrentUser,
+      switchRole,
+      canSwitchRole,
+      loading
+    }}>
       {children}
     </AuthContext.Provider>
   );

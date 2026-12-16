@@ -10,7 +10,13 @@ backend/vendor/
 # Backend env & secrets
 backend/.env
 backend/config/grok_secret.json
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+.vercel
+.netlify
 *.log
+*.pem
 
 # OS files
 .DS_Store

@@ -1,0 +1,18 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    CGIPassAuth On
+
+    # Forward Authorization header to PHP
+    RewriteCond %{HTTP:Authorization} ^(.*)
+    RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
+
+    # Route requests cleanly to index.php unless targeting a real file
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^(.*)$ index.php [QSA,L]
+</IfModule>
+
+# Protect sensitive dotfiles and config backups
+<FilesMatch "^\.env|composer\.(json|lock)|grok_secret\.json|Dockerfile">
+    Require all denied
+</FilesMatch>

@@ -6,9 +6,29 @@ use App\Utils\Response;
 
 class HomeworkController {
     private $mongo;
+    private $auth;
 
     public function __construct() {
         $this->mongo = new MongoDBService();
+        $this->auth = new AuthController();
+    }
+
+    private function requireAdmin() {
+        $user = $this->auth->getAuthenticatedUser();
+        if (!$user || ($user['role'] ?? '') !== 'admin') {
+            Response::error('Access denied. Administrator privileges required.', 403);
+            exit;
+        }
+        return $user;
+    }
+
+    private function requireAuth() {
+        $user = $this->auth->getAuthenticatedUser();
+        if (!$user) {
+            Response::error('Authentication required.', 401);
+            exit;
+        }
+        return $user;
     }
 
     public function index() {
@@ -21,7 +41,8 @@ class HomeworkController {
     }
 
     public function store() {
-        $input = json_decode(file_get_contents('php://input'), true);
+        $this->requireAdmin();
+        $input = json_decode(file_get_contents('php://input'), true) ?: [];
         if (empty($input['classId']) || empty($input['title']) || empty($input['instructions'])) {
             Response::error('Class, title, and instructions are required', 400);
         }
@@ -33,9 +54,13 @@ class HomeworkController {
     }
 
     public function submit() {
-        $input = json_decode(file_get_contents('php://input'), true);
+        $user = $this->requireAuth();
+        $input = json_decode(file_get_contents('php://input'), true) ?: [];
         if (empty($input['homeworkId']) || empty($input['studentId'])) {
             Response::error('Homework ID and student ID are required', 400);
+        }
+        if (($user['role'] ?? '') !== 'admin' && ($user['id'] ?? '') !== $input['studentId']) {
+            Response::error('Access denied.', 403);
         }
 
         $input['submittedAt'] = date('Y-m-d H:i:s');
@@ -45,19 +70,25 @@ class HomeworkController {
     }
 
     public function getSubmissions() {
+        $user = $this->requireAuth();
         $homeworkId = $_GET['homeworkId'] ?? null;
         $studentId = $_GET['studentId'] ?? null;
 
         $filter = [];
         if ($homeworkId) $filter['homeworkId'] = $homeworkId;
-        if ($studentId) $filter['studentId'] = $studentId;
+        if (($user['role'] ?? '') !== 'admin') {
+            $filter['studentId'] = $user['id'];
+        } elseif ($studentId) {
+            $filter['studentId'] = $studentId;
+        }
 
         $subs = $this->mongo->find('homework_submissions', $filter);
         Response::success($subs);
     }
 
     public function grade($id) {
-        $input = json_decode(file_get_contents('php://input'), true);
+        $this->requireAdmin();
+        $input = json_decode(file_get_contents('php://input'), true) ?: [];
         $marks = $input['marks'] ?? 0;
         $feedback = $input['feedback'] ?? '';
 

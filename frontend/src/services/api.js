@@ -1,11 +1,17 @@
 import { storage, initStorage } from './storage';
+import { CLASSES_LIST, SUBJECT_LIST } from './curriculumData';
 import { generateFreeTutorResponse } from './tutorEngine';
 
 // Initialize storage defaults
 initStorage();
 
-// Connect React Frontend to PHP REST API (served via Apache / PHP backend proxy)
-const BACKEND_BASE_URL = '/api/index.php';
+// Connect React Frontend to PHP REST API
+// - In local dev: Vite proxies /api -> http://127.0.0.1:8000
+// - In production (Vercel/Netlify): Set VITE_API_BASE_URL to your Render/Railway backend URL
+const ENV_API_URL = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const BACKEND_BASE_URL = ENV_API_URL
+  ? (ENV_API_URL.endsWith('.php') ? ENV_API_URL : `${ENV_API_URL}/index.php`)
+  : '/api/index.php';
 
 const getAuthHeaders = () => {
   const token = localStorage.getItem('dlp_session_token');
@@ -17,14 +23,14 @@ const getAuthHeaders = () => {
 };
 
 export const api = {
-  // Auth - Verifies credentials through PHP REST API and MongoDB Community Server
+  // Auth - Verifies credentials through PHP REST API and MongoDB
   login: async (email, password, role = 'student') => {
     try {
       const res = await fetch(`${BACKEND_BASE_URL}?action=login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password, role }),
-        signal: AbortSignal.timeout(6000)
+        signal: AbortSignal.timeout(8000)
       });
       const data = await res.json();
       if (res.ok && data.success) {
@@ -40,10 +46,11 @@ export const api = {
       }
     } catch (e) {
       console.warn('Backend login connection error, checking local store:', e);
-      // Offline fallback
+      // Offline fallback when backend is unreachable
       if (role === 'admin') {
-        const admin = storage.getCurrentUser();
-        if (admin && admin.role === 'admin' && email.toLowerCase() === admin.email.toLowerCase()) {
+        const admin = JSON.parse(localStorage.getItem('dlp_admin_v2') || 'null');
+        if (admin && email.toLowerCase() === admin.email.toLowerCase() && password === 'admin123') {
+          storage.setCurrentUser(admin);
           return { success: true, user: admin };
         }
       } else {
@@ -57,7 +64,7 @@ export const api = {
           return { success: true, user: student };
         }
       }
-      return { success: false, message: 'Could not connect to authentication server. Please ensure backend is running.' };
+      return { success: false, message: 'Could not connect to authentication server. Please verify backend deployment.' };
     }
   },
 
@@ -66,12 +73,13 @@ export const api = {
       await fetch(`${BACKEND_BASE_URL}?action=logout`, {
         method: 'POST',
         headers: getAuthHeaders(),
-        signal: AbortSignal.timeout(2000)
+        signal: AbortSignal.timeout(2500)
       });
     } catch (e) {
       // ignore
     }
     localStorage.removeItem('dlp_session_token');
+    localStorage.removeItem('dlp_admin_session_backup');
     storage.setCurrentUser(null);
     return { success: true };
   },
@@ -92,7 +100,7 @@ export const api = {
         'c6': { name: 'Class 6', std: '6th STD' },
         'c7': { name: 'Class 7', std: '7th STD' },
       };
-      const classInfo = classMap[classId] || { name: `Class ${classId.replace('c','')}`, std: `${classId.replace('c','')}th STD` };
+      const classInfo = classMap[classId] || { name: `Class ${classId.replace('c', '')}`, std: `${classId.replace('c', '')}th STD` };
 
       await fetch(`${BACKEND_BASE_URL}?action=students&sub=update_class&id=${encodeURIComponent(studentId)}`, {
         method: 'PUT',
@@ -102,7 +110,7 @@ export const api = {
           className: classInfo.name,
           classStd: classInfo.std
         }),
-        signal: AbortSignal.timeout(3000)
+        signal: AbortSignal.timeout(4000)
       });
     } catch (e) {
       console.warn('Backend updateClass fallback to storage:', e);
@@ -110,6 +118,20 @@ export const api = {
 
     const updated = storage.updateStudentClass(studentId, classId);
     return { success: true, user: updated };
+  },
+
+  updateStudent: async (studentId, updates) => {
+    if (updates?.classId) {
+      await api.selectStudentClass(studentId, updates.classId);
+    }
+    const students = storage.getStudents();
+    const idx = students.findIndex(s => s.id === studentId || s.studentId === studentId);
+    if (idx !== -1) {
+      students[idx] = { ...students[idx], ...updates };
+      storage.saveStudents(students);
+      return { success: true, student: students[idx] };
+    }
+    return { success: true };
   },
 
   getClasses: async () => {
@@ -149,9 +171,30 @@ export const api = {
       subjectCode: u.subjectCode,
       questions: u.questions || [],
       durationMinutes: u.durationMinutes || 10,
-      passingScore: 60,
+      passingScore: 70,
       description: u.description
     }));
+  },
+
+  getAllQuizzes: async () => {
+    const all = [];
+    for (const cls of CLASSES_LIST) {
+      for (const subj of SUBJECT_LIST) {
+        const units = storage.getAllUnitsByClassAndSubject(cls.id, subj.code);
+        for (const u of units) {
+          all.push({
+            id: u.unitId,
+            unitId: u.unitId,
+            title: `${u.title} - Quiz`,
+            classId: u.classId,
+            subjectCode: u.subjectCode,
+            questions: u.questions || [],
+            passingScore: 70,
+          });
+        }
+      }
+    }
+    return all;
   },
 
   getQuizById: async (quizId) => {
@@ -165,7 +208,7 @@ export const api = {
       subjectCode: unit.subjectCode,
       questions: unit.questions || [],
       durationMinutes: unit.durationMinutes || 10,
-      passingScore: 60,
+      passingScore: 70,
       description: unit.description
     };
   },
@@ -187,34 +230,79 @@ export const api = {
       }
     });
 
-    const score = Math.round((correctCount / (questions.length || 1)) * 100);
-    const passed = score >= 60;
+    const total = questions.length || 1;
+    const percentage = Math.round((correctCount / total) * 100);
+    const passed = percentage >= 70;
 
-    const result = {
-      unitId,
+    const attempt = {
+      attemptId: `att_${Date.now()}`,
+      unitId: unit.unitId,
       studentId,
       classId: unit.classId,
       subjectCode: unit.subjectCode,
+      subjectName: unit.subjectName || unit.subjectCode,
       unitNumber: unit.unitNumber,
-      score,
-      percentage: score,
-      correctCount,
+      unitTitle: unit.unitTitle || unit.title,
+      score: correctCount,
+      total: questions.length,
       totalQuestions: questions.length,
+      correctCount,
+      percentage,
       passed,
+      attemptedAt: new Date().toISOString().split('T')[0],
       completedAt: new Date().toISOString()
     };
 
-    storage.saveUnitAttempt(result);
-    return { success: true, result };
+    storage.saveUnitAttempt(attempt);
+    return attempt;
   },
 
   // Homework
-  getHomeworkList: async (classId) => {
+  getHomework: async (classId = null) => {
+    try {
+      const url = classId
+        ? `${BACKEND_BASE_URL}?action=homework&classId=${encodeURIComponent(classId)}`
+        : `${BACKEND_BASE_URL}?action=homework`;
+      const res = await fetch(url, { headers: getAuthHeaders(), signal: AbortSignal.timeout(3000) });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.data) && data.data.length > 0) {
+          return data.data;
+        }
+      }
+    } catch (e) {
+      // Fallback to storage
+    }
     return storage.getHomework(classId);
   },
 
-  getHomeworkSubmissions: async (homeworkId) => {
-    return storage.getSubmissions(homeworkId);
+  getHomeworkList: async (classId = null) => {
+    return api.getHomework(classId);
+  },
+
+  getSubmissions: async (homeworkId = null, studentId = null) => {
+    try {
+      const params = new URLSearchParams({ action: 'homework', sub: 'submissions' });
+      if (homeworkId) params.set('homeworkId', homeworkId);
+      if (studentId) params.set('studentId', studentId);
+      const res = await fetch(`${BACKEND_BASE_URL}?${params.toString()}`, {
+        headers: getAuthHeaders(),
+        signal: AbortSignal.timeout(3000)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && Array.isArray(data.data) && data.data.length > 0) {
+          return data.data;
+        }
+      }
+    } catch (e) {
+      // Fallback to storage
+    }
+    return storage.getSubmissions(homeworkId, studentId);
+  },
+
+  getHomeworkSubmissions: async (homeworkId = null, studentId = null) => {
+    return api.getSubmissions(homeworkId, studentId);
   },
 
   submitHomework: async (submissionData) => {
@@ -222,22 +310,56 @@ export const api = {
     const newSub = {
       id: `sub_${Date.now()}`,
       ...submissionData,
-      submittedAt: new Date().toISOString()
+      status: 'Submitted',
+      submittedAt: new Date().toISOString().split('T')[0]
     };
     subs.push(newSub);
     storage.saveSubmissions(subs);
+
+    try {
+      await fetch(`${BACKEND_BASE_URL}?action=homework&sub=submit`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(newSub),
+        signal: AbortSignal.timeout(3000)
+      });
+    } catch (e) {
+      // Saved locally
+    }
+
     return { success: true, submission: newSub };
   },
 
-  gradeHomework: async (submissionId, gradeData) => {
+  gradeSubmission: async (submissionId, marks, feedback) => {
+    try {
+      await fetch(`${BACKEND_BASE_URL}?action=homework&sub=grade&id=${encodeURIComponent(submissionId)}`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ marks, feedback }),
+        signal: AbortSignal.timeout(3000)
+      });
+    } catch (e) {
+      // Fallback local
+    }
+
     const subs = storage.getSubmissions();
     const idx = subs.findIndex(s => s.id === submissionId);
     if (idx !== -1) {
-      subs[idx] = { ...subs[idx], ...gradeData, gradedAt: new Date().toISOString() };
+      subs[idx] = {
+        ...subs[idx],
+        marks,
+        feedback,
+        status: 'Reviewed',
+        gradedAt: new Date().toISOString().split('T')[0]
+      };
       storage.saveSubmissions(subs);
       return { success: true, submission: subs[idx] };
     }
     return { success: false, message: 'Submission not found' };
+  },
+
+  gradeHomework: async (submissionId, gradeData) => {
+    return api.gradeSubmission(submissionId, gradeData.marks, gradeData.feedback);
   },
 
   createHomework: async (hwData) => {
@@ -245,15 +367,69 @@ export const api = {
     const newHw = {
       id: `hw_${Date.now()}`,
       ...hwData,
+      assignedDate: new Date().toISOString().split('T')[0],
+      status: 'Assigned',
       createdAt: new Date().toISOString()
     };
     hwList.unshift(newHw);
     storage.saveHomework(hwList);
+
+    try {
+      await fetch(`${BACKEND_BASE_URL}?action=homework`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(newHw),
+        signal: AbortSignal.timeout(3000)
+      });
+    } catch (e) {
+      // Saved locally
+    }
+
     return { success: true, homework: newHw };
   },
 
-  // AI Tutor Integration
+  // Dashboard helpers
+  getSchedule: async (classId = null) => {
+    return storage.getSchedule(classId);
+  },
+
+  getBreakdown: async () => {
+    return storage.getBreakdown();
+  },
+
+  // AI Tutor Integration (called by AITutorPage and ChatbotDrawer)
+  askAITutor: async ({ message, history = [], studentContext = {} }) => {
+    return api.sendTutorMessage(message, studentContext, history);
+  },
+
   sendTutorMessage: async (message, studentContext = {}, conversationHistory = []) => {
+    // 1. Try secure PHP backend endpoint first
+    try {
+      const backendRes = await fetch(`${BACKEND_BASE_URL}?action=tutor`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          message,
+          history: conversationHistory.slice(-8),
+          studentContext
+        }),
+        signal: AbortSignal.timeout(12000)
+      });
+      if (backendRes.ok) {
+        const data = await backendRes.json();
+        if (data.success && data.data?.reply) {
+          return {
+            success: true,
+            reply: data.data.reply,
+            model: data.data.model || 'AI Tutor'
+          };
+        }
+      }
+    } catch (err) {
+      console.warn('Backend AI Tutor unavailable, falling back to open-source model:', err);
+    }
+
+    // 2. Fallback to open-source GPT endpoint directly
     try {
       const messagesPayload = [
         {
@@ -329,12 +505,12 @@ Instructions:
   // Students Management & Registration (Connected to PHP REST API + MongoDB)
   getStudents: async (classId = null) => {
     try {
-      const url = classId && classId !== 'all' 
-        ? `${BACKEND_BASE_URL}?action=students&classId=${encodeURIComponent(classId)}` 
+      const url = classId && classId !== 'all'
+        ? `${BACKEND_BASE_URL}?action=students&classId=${encodeURIComponent(classId)}`
         : `${BACKEND_BASE_URL}?action=students`;
       const res = await fetch(url, {
         headers: getAuthHeaders(),
-        signal: AbortSignal.timeout(4000)
+        signal: AbortSignal.timeout(5000)
       });
       if (res.ok) {
         const data = await res.json();
@@ -352,7 +528,7 @@ Instructions:
     try {
       const res = await fetch(`${BACKEND_BASE_URL}?action=students&sub=stats`, {
         headers: getAuthHeaders(),
-        signal: AbortSignal.timeout(3000)
+        signal: AbortSignal.timeout(4000)
       });
       if (res.ok) {
         const data = await res.json();
@@ -366,12 +542,46 @@ Instructions:
     return storage.getRegistrationStats();
   },
 
+  getStudentFullProfile: async (studentId) => {
+    const allStudents = await api.getStudents();
+    const student = allStudents.find(s => s.id === studentId || s.studentId === studentId) || null;
+    const classId = student?.classId || 'c1';
+
+    let totalCompleted = 0;
+    const subjectProgress = SUBJECT_LIST.map((subj) => {
+      const p = storage.getStudentSubjectProgress(studentId, classId, subj.code);
+      totalCompleted += p.completedCount;
+      return {
+        subjectCode: subj.code,
+        subjectName: subj.name,
+        completedCount: p.completedCount,
+        percentage: p.progressPercentage,
+      };
+    });
+
+    const overallPercentage = Math.round((totalCompleted / (8 * 25)) * 100);
+    const badges = storage.getStudentBadges(studentId);
+    const attempts = storage.getUnitAttempts(studentId);
+
+    return {
+      student,
+      overallProgress: {
+        totalCompleted,
+        totalUnits: 200,
+        percentage: overallPercentage,
+        subjectProgress,
+      },
+      badges,
+      attempts,
+    };
+  },
+
   // Register Student via PHP REST API + MongoDB
   registerStudent: async (studentData) => {
     try {
       const res = await fetch(`${BACKEND_BASE_URL}?action=students&sub=register`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify({
           name: studentData.name,
           email: studentData.email,
@@ -389,8 +599,7 @@ Instructions:
 
       if (res.ok && data.success) {
         const newStudent = data.data || data.student;
-        // Sync with local storage
-        storage.registerStudent(newStudent);
+        try { storage.registerStudent(newStudent); } catch (e) { /* already synced */ }
         return { success: true, student: newStudent, message: data.message };
       } else {
         return {
@@ -401,7 +610,7 @@ Instructions:
       }
     } catch (e) {
       console.error('Backend registration error:', e);
-      return { success: false, message: 'Could not connect to the registration server. Please ensure the PHP and MongoDB backend is running.' };
+      return { success: false, message: 'Could not connect to the registration server. Please verify the PHP and MongoDB backend.' };
     }
   },
 

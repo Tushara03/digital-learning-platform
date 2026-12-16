@@ -45,7 +45,6 @@ class StudentController {
             }));
         }
 
-        // Remove sensitive fields
         foreach ($students as &$s) {
             unset($s['passwordHash']);
             unset($s['password_hash']);
@@ -93,7 +92,7 @@ class StudentController {
         ]);
     }
 
-    // Register a new student (Public Registration - enforces unique email, password hashing, class selection)
+    // Register a new student (Public Registration or Admin Enrollment - enforces unique email, password hashing, class selection)
     public function register() {
         $input = json_decode(file_get_contents('php://input'), true) ?: [];
         $name = trim($input['name'] ?? '');
@@ -103,8 +102,11 @@ class StudentController {
         $classId = trim($input['classId'] ?? '');
         $className = trim($input['className'] ?? '');
         $classStd = trim($input['classStd'] ?? '');
+        $rollNumber = trim($input['rollNumber'] ?? '');
 
-        // Validation
+        $caller = $this->auth->getAuthenticatedUser();
+        $isAdminCaller = ($caller && ($caller['role'] ?? '') === 'admin');
+
         if (empty($name)) {
             Response::error('Full name is required', 400);
             return;
@@ -113,6 +115,12 @@ class StudentController {
         if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             Response::error('A valid email address is required', 400);
             return;
+        }
+
+        // If an admin enrolls a student without typing a password in modal, set default onboarding password
+        if ($isAdminCaller && empty($password) && empty($confirmPassword)) {
+            $password = 'Welcome@123';
+            $confirmPassword = 'Welcome@123';
         }
 
         if (empty($password)) {
@@ -135,7 +143,6 @@ class StudentController {
             return;
         }
 
-        // Validate Class selection from Class 1 to Class 7
         $validClasses = [
             'c1' => ['name' => 'Class 1', 'std' => '1st STD'],
             'c2' => ['name' => 'Class 2', 'std' => '2nd STD'],
@@ -158,21 +165,18 @@ class StudentController {
             $classStd = $validClasses[$classId]['std'];
         }
 
-        // Check for existing duplicate student by email
         $existing = $this->mongo->findOne('students', ['email' => $email]);
         if ($existing) {
             Response::error('A student account with this email address already exists. Please log in.', 409);
             return;
         }
 
-        // Also check admins collection to prevent duplicate email conflicts
         $existingAdmin = $this->mongo->findOne('admins', ['email' => $email]);
         if ($existingAdmin) {
             Response::error('This email address is already associated with an existing account.', 409);
             return;
         }
 
-        // Secure password hashing using PHP password_hash()
         $hashedPassword = password_hash($password, PASSWORD_BCRYPT);
 
         $studentId = uniqid('s_');
@@ -188,20 +192,21 @@ class StudentController {
             'selectedClass' => $classId,
             'className' => $className,
             'classStd' => $classStd,
+            'rollNumber' => $rollNumber ?: strtoupper(substr($classId, 1, 1)) . '-' . rand(10, 99),
             'status' => 'active',
             'joinedDate' => date('Y-m-d'),
             'avatar' => $input['avatar'] ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80'
         ];
 
         try {
-            $saved = $this->mongo->insertOne('students', $newStudent);
+            $this->mongo->insertOne('students', $newStudent);
         } catch (\Throwable $e) {
-            // Handle MongoDB unique index violation code (E11000 duplicate key error)
             if (strpos($e->getMessage(), 'E11000') !== false || $e->getCode() === 11000) {
                 Response::error('A student account with this email address already exists (unique index constraint).', 409);
                 return;
             }
-            Response::error('Database error during student registration: ' . $e->getMessage(), 500);
+            error_log('Student registration error: ' . $e->getMessage());
+            Response::error('Database error during student registration.', 500);
             return;
         }
 
@@ -229,8 +234,20 @@ class StudentController {
         Response::success(['id' => $studentId, 'status' => $newStatus], "Student account has been {$newStatus}");
     }
 
-    // Update class assignment
+    // Update class assignment (Authenticated Student own record or Admin)
     public function updateClass($studentId) {
+        $caller = $this->auth->getAuthenticatedUser();
+        if (!$caller) {
+            Response::error('Authentication required.', 401);
+            return;
+        }
+        $callerRole = $caller['role'] ?? '';
+        $callerId = $caller['id'] ?? $caller['studentId'] ?? '';
+        if ($callerRole !== 'admin' && $callerId !== $studentId) {
+            Response::error('Access denied. You may only update your own class.', 403);
+            return;
+        }
+
         $input = json_decode(file_get_contents('php://input'), true) ?: [];
         $classId = $input['classId'] ?? null;
         $className = $input['className'] ?? null;
@@ -246,10 +263,13 @@ class StudentController {
             'c7' => ['name' => 'Class 7', 'std' => '7th STD'],
         ];
 
-        if ($classId && isset($validClasses[$classId])) {
-            $className = $className ?: $validClasses[$classId]['name'];
-            $classStd = $classStd ?: $validClasses[$classId]['std'];
+        if (!$classId || !isset($validClasses[$classId])) {
+            Response::error('Valid classId (c1-c7) is required.', 400);
+            return;
         }
+
+        $className = $className ?: $validClasses[$classId]['name'];
+        $classStd = $classStd ?: $validClasses[$classId]['std'];
 
         $this->mongo->updateOne('students', ['id' => $studentId], [
             'classId' => $classId,
