@@ -30,7 +30,7 @@ export const api = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password, role }),
-        signal: AbortSignal.timeout(8000)
+        signal: AbortSignal.timeout(45000)
       });
       const data = await res.json();
       if (res.ok && data.success) {
@@ -45,42 +45,79 @@ export const api = {
         return { success: false, message: data.message || 'Login failed. Please verify your credentials.' };
       }
     } catch (e) {
-      console.warn('Backend login connection error, checking local store:', e);
-      // Offline fallback when backend is unreachable
-      if (role === 'admin') {
-        const admin = JSON.parse(localStorage.getItem('dlp_admin_v2') || 'null');
-        if (admin && email.toLowerCase() === admin.email.toLowerCase() && password === 'admin123') {
-          storage.setCurrentUser(admin);
-          return { success: true, user: admin };
-        }
-      } else {
-        const students = storage.getStudents();
-        const student = students.find(s => s.email.toLowerCase() === email.toLowerCase());
-        if (student) {
-          if (student.status === 'disabled') {
-            return { success: false, message: 'Your student account has been disabled.' };
-          }
-          storage.setCurrentUser(student);
-          return { success: true, user: student };
-        }
-      }
-      return { success: false, message: 'Could not connect to authentication server. Please verify backend deployment.' };
+      console.error('Authentication server connection error:', e);
+      return { success: false, message: 'Could not connect to authentication server. Please ensure the backend is online and try again.' };
     }
   },
 
-  logout: async () => {
-    try {
-      await fetch(`${BACKEND_BASE_URL}?action=logout`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        signal: AbortSignal.timeout(2500)
-      });
-    } catch (e) {
-      // ignore
+  // Verify existing server-side session token on page refresh / startup
+  verifySession: async () => {
+    const token = localStorage.getItem('dlp_session_token');
+    if (!token) {
+      storage.setCurrentUser(null);
+      return { valid: false, user: null };
     }
+
+    // Fast client-side expiration check before calling backend
+    try {
+      const parts = token.split('.');
+      if (parts.length !== 2) {
+        localStorage.removeItem('dlp_session_token');
+        localStorage.removeItem('dlp_admin_session_backup');
+        storage.setCurrentUser(null);
+        return { valid: false, user: null };
+      }
+      const b64 = parts[0].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
+      const payload = JSON.parse(atob(padded));
+      if (!payload?.exp || payload.exp * 1000 < Date.now()) {
+        localStorage.removeItem('dlp_session_token');
+        localStorage.removeItem('dlp_admin_session_backup');
+        storage.setCurrentUser(null);
+        return { valid: false, user: null };
+      }
+    } catch (e) {
+      localStorage.removeItem('dlp_session_token');
+      localStorage.removeItem('dlp_admin_session_backup');
+      storage.setCurrentUser(null);
+      return { valid: false, user: null };
+    }
+
+    try {
+      const res = await fetch(`${BACKEND_BASE_URL}?action=me`, {
+        method: 'GET',
+        headers: getAuthHeaders(),
+        signal: AbortSignal.timeout(45000)
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.data?.user) {
+        storage.setCurrentUser(data.data.user);
+        return { valid: true, user: data.data.user };
+      }
+    } catch (e) {
+      console.warn('Session verification failed:', e);
+    }
+
     localStorage.removeItem('dlp_session_token');
     localStorage.removeItem('dlp_admin_session_backup');
     storage.setCurrentUser(null);
+    return { valid: false, user: null };
+  },
+
+  logout: async () => {
+    const headers = getAuthHeaders();
+    localStorage.removeItem('dlp_session_token');
+    localStorage.removeItem('dlp_admin_session_backup');
+    storage.setCurrentUser(null);
+    try {
+      await fetch(`${BACKEND_BASE_URL}?action=logout`, {
+        method: 'POST',
+        headers,
+        signal: AbortSignal.timeout(4000)
+      });
+    } catch (e) {
+      // ignore network error after local session clear
+    }
     return { success: true };
   },
 

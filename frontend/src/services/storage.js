@@ -173,11 +173,7 @@ export const initStorage = () => {
     }
   }
 
-  // Set default logged in user if not present
-  if (!localStorage.getItem(KEYS.CURRENT_USER)) {
-    localStorage.setItem(KEYS.CURRENT_USER, JSON.stringify(DEFAULT_STUDENTS[0]));
-    localStorage.setItem(KEYS.TOKEN, 'token_student_s1');
-  }
+  // Do not auto-login unauthenticated users; Login page is the default entry route.
 };
 
 export const storage = {

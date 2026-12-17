@@ -171,6 +171,17 @@ class AuthController {
             return null;
         }
 
+        // Verify server-side session has not been logged out / revoked in MongoDB
+        try {
+            $tokenHash = hash('sha256', $token);
+            $session = $this->mongo->findOne('sessions', ['tokenHash' => $tokenHash]);
+            if (!$session) {
+                return null;
+            }
+        } catch (\Throwable $e) {
+            return null;
+        }
+
         $collection = ($payload['role'] === 'admin') ? 'admins' : 'students';
         $user = $this->mongo->findOne($collection, ['id' => $payload['id']]);
         if (!$user) {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { Navbar } from './components/navigation/Navbar';
@@ -21,97 +21,314 @@ import { ChatbotDrawer } from './components/chatbot/ChatbotDrawer';
 import { PhoneCall, Mail } from 'lucide-react';
 import './styles/index.css';
 
+const STUDENT_ROUTE_PATHS = {
+  dashboard: '/dashboard',
+  selectClass: '/select-class',
+  subjects: '/subjects',
+  subjectUnits: '/units',
+  unitDetail: '/unit',
+  tutor: '/tutor',
+  myClasses: '/classes',
+  homework: '/homework',
+  achievements: '/achievements',
+  support: '/support',
+};
+
+const ADMIN_ROUTE_PATHS = {
+  adminDashboard: '/admin',
+  adminStudents: '/admin/students',
+  adminClasses: '/admin/classes',
+  adminSubjects: '/admin/subjects',
+  adminQuizzes: '/admin/quizzes',
+  adminHomework: '/admin/homework',
+  adminReports: '/admin/reports',
+};
+
+const PATH_TO_TAB = {
+  '/dashboard': 'dashboard',
+  '/select-class': 'selectClass',
+  '/subjects': 'subjects',
+  '/units': 'subjectUnits',
+  '/unit': 'unitDetail',
+  '/tutor': 'tutor',
+  '/classes': 'myClasses',
+  '/homework': 'homework',
+  '/achievements': 'achievements',
+  '/support': 'support',
+  '/admin': 'adminDashboard',
+  '/admin/dashboard': 'adminDashboard',
+  '/admin/students': 'adminStudents',
+  '/admin/classes': 'adminClasses',
+  '/admin/subjects': 'adminSubjects',
+  '/admin/quizzes': 'adminQuizzes',
+  '/admin/homework': 'adminHomework',
+  '/admin/reports': 'adminReports',
+};
+
+const normalizePath = (pathname) => {
+  const clean = (pathname || '/').replace(/\/+$/, '');
+  return clean === '' ? '/' : clean;
+};
+
+const getTabForLocation = (pathname, user) => {
+  if (!user) return null;
+  const cleanPath = normalizePath(pathname);
+  const mappedTab = PATH_TO_TAB[cleanPath];
+  const isAdmin = user.role === 'admin';
+
+  if (isAdmin) {
+    if (mappedTab && ADMIN_ROUTE_PATHS[mappedTab]) {
+      return mappedTab;
+    }
+    return 'adminDashboard';
+  }
+
+  if (mappedTab && STUDENT_ROUTE_PATHS[mappedTab]) {
+    return mappedTab;
+  }
+  return 'dashboard';
+};
+
+const getPathForTab = (tab, isAdmin, subjectCode, unitId) => {
+  if (isAdmin) {
+    return ADMIN_ROUTE_PATHS[tab] || '/admin';
+  }
+  const basePath = STUDENT_ROUTE_PATHS[tab] || '/dashboard';
+  if (tab === 'subjectUnits' && subjectCode) {
+    return `${basePath}?subject=${encodeURIComponent(subjectCode)}`;
+  }
+  if (tab === 'unitDetail' && unitId) {
+    return `${basePath}?id=${encodeURIComponent(unitId)}`;
+  }
+  return basePath;
+};
+
 const MainApp = () => {
-  const { currentUser } = useAuth();
+  const { currentUser, checkingAuth } = useAuth();
   const isAdmin = currentUser?.role === 'admin';
 
-  // Determine initial tab: if student has no selected class, prompt them with selectClass!
-  const [activeTab, setActiveTab] = useState(() => {
-    if (isAdmin) return 'adminDashboard';
-    if (currentUser && !currentUser.classId) return 'selectClass';
-    return 'dashboard';
+  const [selectedSubjectCode, setSelectedSubjectCode] = useState(() => {
+    return new URLSearchParams(window.location.search).get('subject') || 'mathematics';
+  });
+  const [activeUnitId, setActiveUnitId] = useState(() => {
+    return new URLSearchParams(window.location.search).get('id') || null;
   });
 
-  const [selectedSubjectCode, setSelectedSubjectCode] = useState('mathematics');
-  const [activeUnitId, setActiveUnitId] = useState(null);
+  const [activeTab, setActiveTab] = useState(() => {
+    const tab = getTabForLocation(window.location.pathname, currentUser) || 'dashboard';
+    if (tab === 'unitDetail' && !new URLSearchParams(window.location.search).get('id')) {
+      return 'subjects';
+    }
+    return tab;
+  });
 
-  // Synchronize active tab if role changes or if student class is missing
-  useEffect(() => {
-    if (isAdmin) {
-      if (!activeTab.startsWith('admin')) {
-        setActiveTab('adminDashboard');
+  // Role-safe navigation helper that keeps browser URL synchronized
+  const navigateToTab = useCallback((nextTab, { replace = false, subjectCode, unitId } = {}) => {
+    if (!currentUser) {
+      if (normalizePath(window.location.pathname) !== '/' || window.location.search !== '') {
+        window.history.replaceState(null, '', '/');
       }
-    } else {
-      if (activeTab.startsWith('admin')) {
-        setActiveTab('dashboard');
-      } else if (currentUser && !currentUser.classId) {
-        setActiveTab('selectClass');
+      return;
+    }
+
+    let safeTab = nextTab;
+    if (isAdmin && !ADMIN_ROUTE_PATHS[safeTab]) {
+      safeTab = 'adminDashboard';
+    } else if (!isAdmin && !STUDENT_ROUTE_PATHS[safeTab]) {
+      safeTab = 'dashboard';
+    }
+
+    const nextSubject = subjectCode ?? selectedSubjectCode;
+    const nextUnit = unitId !== undefined ? unitId : activeUnitId;
+
+    if (safeTab === 'unitDetail' && !nextUnit) {
+      safeTab = 'subjects';
+    }
+
+    setActiveTab(safeTab);
+    const targetUrl = getPathForTab(safeTab, isAdmin, nextSubject, nextUnit);
+    const currentFull = `${normalizePath(window.location.pathname)}${window.location.search}`;
+    if (currentFull !== targetUrl) {
+      if (replace) {
+        window.history.replaceState(null, '', targetUrl);
+      } else {
+        window.history.pushState(null, '', targetUrl);
       }
     }
-  }, [isAdmin, currentUser]);
+  }, [currentUser, isAdmin, selectedSubjectCode, activeUnitId]);
 
+  // Keep route guarded on auth changes, unauthenticated direct URL access, and redirects
+  useEffect(() => {
+    if (checkingAuth) return;
+
+    if (!currentUser) {
+      if (normalizePath(window.location.pathname) !== '/' || window.location.search !== '') {
+        window.history.replaceState(null, '', '/');
+      }
+      return;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const urlSubject = params.get('subject');
+    const urlUnit = params.get('id');
+    if (urlSubject && urlSubject !== selectedSubjectCode) {
+      setSelectedSubjectCode(urlSubject);
+    }
+    if (urlUnit && urlUnit !== activeUnitId) {
+      setActiveUnitId(urlUnit);
+    }
+
+    let resolvedTab = getTabForLocation(window.location.pathname, currentUser);
+    if (resolvedTab === 'unitDetail' && !(urlUnit || activeUnitId)) {
+      resolvedTab = 'subjects';
+    }
+
+    if (resolvedTab && resolvedTab !== activeTab) {
+      setActiveTab(resolvedTab);
+    }
+
+    const expectedUrl = getPathForTab(
+      resolvedTab || activeTab,
+      isAdmin,
+      urlSubject || selectedSubjectCode,
+      urlUnit || activeUnitId
+    );
+    const currentFull = `${normalizePath(window.location.pathname)}${window.location.search}`;
+    if (currentFull !== expectedUrl) {
+      window.history.replaceState(null, '', expectedUrl);
+    }
+  }, [checkingAuth, currentUser, isAdmin]);
+
+  // Handle browser Back / Forward navigation safely (prevents viewing protected pages after logout)
+  useEffect(() => {
+    const handlePopState = () => {
+      if (checkingAuth) return;
+      if (!currentUser) {
+        if (normalizePath(window.location.pathname) !== '/' || window.location.search !== '') {
+          window.history.replaceState(null, '', '/');
+        }
+        return;
+      }
+
+      const params = new URLSearchParams(window.location.search);
+      const urlSubject = params.get('subject');
+      const urlUnit = params.get('id');
+      if (urlSubject) setSelectedSubjectCode(urlSubject);
+      if (urlUnit) setActiveUnitId(urlUnit);
+
+      let resolvedTab = getTabForLocation(window.location.pathname, currentUser);
+      if (resolvedTab === 'unitDetail' && !(urlUnit || activeUnitId)) {
+        resolvedTab = 'subjects';
+      }
+
+      if (resolvedTab) {
+        setActiveTab(resolvedTab);
+        const expectedUrl = getPathForTab(
+          resolvedTab,
+          currentUser.role === 'admin',
+          urlSubject || selectedSubjectCode,
+          urlUnit || activeUnitId
+        );
+        const currentFull = `${normalizePath(window.location.pathname)}${window.location.search}`;
+        if (currentFull !== expectedUrl) {
+          window.history.replaceState(null, '', expectedUrl);
+        }
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [checkingAuth, currentUser, selectedSubjectCode, activeUnitId]);
+
+  // Loading state while verifying session token on refresh
+  if (checkingAuth) {
+    return (
+      <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+        <div className="glass-panel" style={{ padding: '32px 42px', borderRadius: '24px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '14px' }}>
+          Verifying session...
+        </div>
+      </div>
+    );
+  }
+
+  // Unauthenticated users always land on the existing Login page
   if (!currentUser) {
     return <LoginPage />;
   }
 
   const renderContent = () => {
+    if (isAdmin) {
+      switch (activeTab) {
+        case 'adminDashboard':
+          return <AdminDashboard onNavigate={(tab) => navigateToTab(tab)} />;
+        case 'adminStudents':
+          return <AdminStudentsPage />;
+        case 'adminClasses':
+          return <MyClassesPage />;
+        case 'adminSubjects':
+        case 'adminQuizzes':
+          return <AdminQuizManagementPage />;
+        case 'adminHomework':
+          return <AdminHomeworkPage />;
+        case 'adminReports':
+          return <AdminReportsPage />;
+        default:
+          return <AdminDashboard onNavigate={(tab) => navigateToTab(tab)} />;
+      }
+    }
+
     switch (activeTab) {
-      // Step 2 & 3: Select Class Flow
       case 'selectClass':
         return (
           <SelectClassPage
             onClassSelected={() => {
-              setActiveTab('subjects');
+              navigateToTab('subjects');
             }}
           />
         );
 
-      // Student Dashboard
       case 'dashboard':
         return (
           <StudentDashboard
             onNavigate={(tab) => {
-              if (tab === 'subjects') setActiveTab('subjects');
-              else if (tab === 'selectClass') setActiveTab('selectClass');
-              else setActiveTab(tab);
+              if (tab === 'subjects') navigateToTab('subjects');
+              else if (tab === 'selectClass') navigateToTab('selectClass');
+              else navigateToTab(tab);
             }}
           />
         );
 
-      // Step 4 & 5: Class-wise 8 Subjects
       case 'subjects':
         return (
           <SubjectsPage
             onSelectSubject={(subjCode) => {
               setSelectedSubjectCode(subjCode);
-              setActiveTab('subjectUnits');
+              navigateToTab('subjectUnits', { subjectCode: subjCode });
             }}
-            onChangeClass={() => setActiveTab('selectClass')}
+            onChangeClass={() => navigateToTab('selectClass')}
           />
         );
 
-      // Step 6 & 7: 25 Named Learning Units for Subject
       case 'subjectUnits':
         return (
           <SubjectUnitsPage
             subjectCode={selectedSubjectCode}
-            onBack={() => setActiveTab('subjects')}
+            onBack={() => navigateToTab('subjects')}
             onOpenUnit={(unitId) => {
               setActiveUnitId(unitId);
-              setActiveTab('unitDetail');
+              navigateToTab('unitDetail', { unitId });
             }}
           />
         );
 
-      // Step 8, 9, 10, 11: Unit Lesson, YouTube Video, Unit Quiz & Badges
       case 'unitDetail':
         return (
           <UnitDetailPage
             unitId={activeUnitId}
-            onBack={() => setActiveTab('subjectUnits')}
+            onBack={() => navigateToTab('subjectUnits')}
             onOpenTutor={(unitInfo) => {
               if (unitInfo?.subjectCode) setSelectedSubjectCode(unitInfo.subjectCode);
-              setActiveTab('tutor');
+              navigateToTab('tutor');
             }}
           />
         );
@@ -120,7 +337,7 @@ const MainApp = () => {
         return <AITutorPage initialSubjectCode={selectedSubjectCode} />;
 
       case 'myClasses':
-        return <MyClassesPage onSwitchClass={() => setActiveTab('selectClass')} />;
+        return <MyClassesPage onSwitchClass={() => navigateToTab('selectClass')} />;
 
       case 'homework':
         return <HomeworkPage />;
@@ -156,25 +373,10 @@ const MainApp = () => {
           </div>
         );
 
-      // Admin Routes
-      case 'adminDashboard':
-        return <AdminDashboard onNavigate={(tab) => setActiveTab(tab)} />;
-      case 'adminStudents':
-        return <AdminStudentsPage />;
-      case 'adminClasses':
-        return <MyClassesPage />;
-      case 'adminSubjects':
-      case 'adminQuizzes':
-        return <AdminQuizManagementPage />;
-      case 'adminHomework':
-        return <AdminHomeworkPage />;
-      case 'adminReports':
-        return <AdminReportsPage />;
-
       default:
         return (
           <StudentDashboard
-            onNavigate={(tab) => setActiveTab(tab)}
+            onNavigate={(tab) => navigateToTab(tab)}
           />
         );
     }
@@ -185,8 +387,8 @@ const MainApp = () => {
       <div className="app-container">
         <Navbar
           activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          onOpenClassSelect={() => setActiveTab('selectClass')}
+          setActiveTab={navigateToTab}
+          onOpenClassSelect={() => navigateToTab('selectClass')}
         />
         <main>{renderContent()}</main>
       </div>

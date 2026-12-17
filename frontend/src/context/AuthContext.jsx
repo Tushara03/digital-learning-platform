@@ -1,15 +1,50 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { api } from '../services/api';
 import { storage } from '../services/storage';
 
 const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState(() => storage.getCurrentUser());
+  const [currentUser, setCurrentUser] = useState(null);
+  const [checkingAuth, setCheckingAuth] = useState(() => {
+    return Boolean(localStorage.getItem('dlp_session_token'));
+  });
   const [adminPreviewBackup, setAdminPreviewBackup] = useState(() => {
     return JSON.parse(localStorage.getItem('dlp_admin_session_backup') || 'null');
   });
   const [loading, setLoading] = useState(false);
+
+  // Verify stored token with backend on initial load / page refresh
+  useEffect(() => {
+    let active = true;
+    const checkSession = async () => {
+      const token = localStorage.getItem('dlp_session_token');
+      if (!token) {
+        storage.setCurrentUser(null);
+        if (active) {
+          setCurrentUser(null);
+          setCheckingAuth(false);
+        }
+        return;
+      }
+
+      const res = await api.verifySession();
+      if (!active) return;
+
+      if (res.valid && res.user) {
+        setCurrentUser(res.user);
+      } else {
+        setAdminPreviewBackup(null);
+        setCurrentUser(null);
+      }
+      setCheckingAuth(false);
+    };
+
+    checkSession();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const login = async (email, password, role) => {
     setLoading(true);
@@ -19,7 +54,7 @@ export const AuthProvider = ({ children }) => {
       const res = await api.login(email, password, role);
       if (res.success) {
         setCurrentUser(res.user);
-        return { success: true };
+        return { success: true, user: res.user };
       }
       return { success: false, message: res.message };
     } finally {
@@ -42,14 +77,20 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = () => {
-    api.logout();
+  const logout = async () => {
     setAdminPreviewBackup(null);
     setCurrentUser(null);
+    if (window.location.pathname !== '/' || window.location.search !== '') {
+      window.history.replaceState(null, '', '/');
+    }
+    await api.logout();
   };
 
   const refreshCurrentUser = () => {
-    setCurrentUser(storage.getCurrentUser());
+    const token = localStorage.getItem('dlp_session_token');
+    if (token) {
+      setCurrentUser(storage.getCurrentUser());
+    }
   };
 
   // Only allow an authenticated Administrator to preview Student view & return to Admin
@@ -82,6 +123,7 @@ export const AuthProvider = ({ children }) => {
   return (
     <AuthContext.Provider value={{
       currentUser,
+      checkingAuth,
       login,
       register,
       logout,
