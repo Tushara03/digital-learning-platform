@@ -5,6 +5,7 @@ require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/config/jwt.php';
 require_once __DIR__ . '/utils/Response.php';
 require_once __DIR__ . '/services/MongoDBService.php';
+require_once __DIR__ . '/services/EmailService.php';
 require_once __DIR__ . '/controllers/AuthController.php';
 require_once __DIR__ . '/controllers/QuizController.php';
 require_once __DIR__ . '/controllers/HomeworkController.php';
@@ -51,6 +52,12 @@ if ($action === 'login' || strpos($path, 'auth/login') !== false) {
 } elseif ($action === 'me' || strpos($path, 'auth/me') !== false) {
     $auth = new AuthController();
     $auth->me();
+} elseif ($action === 'forgot_password' || strpos($path, 'auth/forgot-password') !== false) {
+    $auth = new AuthController();
+    $auth->forgotPassword();
+} elseif ($action === 'reset_password' || strpos($path, 'auth/reset-password') !== false) {
+    $auth = new AuthController();
+    $auth->resetPassword();
 }
 
 // Students routes

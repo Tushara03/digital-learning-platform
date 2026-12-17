@@ -105,13 +105,14 @@ export const LoginPage = () => {
       classId: regData.classId,
       className: classNames[regData.classId]?.name || 'Class 5',
       classStd: classNames[regData.classId]?.std || '5th STD',
-      rollNumber: regData.rollNumber.trim() || undefined,
       password: regData.password,
       confirmPassword: regData.confirmPassword,
     });
 
     if (res.success) {
-      setSuccessMsg('Registration successful! Your student profile is saved in MongoDB. Switching to sign-in...');
+      const assignedRoll = res.student?.rollNumber ? ` Roll No: ${res.student.rollNumber}` : '';
+      const assignedUsn = res.student?.usn ? ` • USN: ${res.student.usn}.` : '.';
+      setSuccessMsg(`Registration successful!${assignedRoll}${assignedUsn} Switching to sign-in...`);
       setEmail(regData.email.trim().toLowerCase());
       setPassword(regData.password);
       setTimeout(() => {
@@ -465,23 +466,23 @@ export const LoginPage = () => {
 
                 <div>
                   <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-secondary)', marginBottom: '5px' }}>
-                    Roll Number
+                    Roll Number (Auto-Assigned)
                   </label>
-                  <input
-                    type="text"
-                    value={regData.rollNumber}
-                    onChange={(e) => setRegData({ ...regData, rollNumber: e.target.value })}
-                    placeholder="e.g. 05-22"
+                  <div
                     style={{
                       width: '100%',
                       padding: '9px 10px',
                       borderRadius: '12px',
-                      background: 'rgba(255, 255, 255, 0.05)',
-                      border: '1px solid rgba(255, 255, 255, 0.12)',
-                      color: '#FFFFFF',
+                      background: 'rgba(163, 230, 53, 0.08)',
+                      border: '1px solid rgba(163, 230, 53, 0.25)',
+                      color: '#A3E635',
                       fontSize: '12.5px',
+                      fontWeight: 600,
+                      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                     }}
-                  />
+                  >
+                    Auto: {regData.classId.replace('c', '')}-XXX
+                  </div>
                 </div>
               </div>
 

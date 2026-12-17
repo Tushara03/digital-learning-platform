@@ -432,6 +432,7 @@ export const AdminStudentsPage = () => {
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.08)', color: 'var(--text-muted)', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                 <th style={{ padding: '12px 14px' }}>STUDENT</th>
+                <th style={{ padding: '12px 14px' }}>USN</th>
                 <th style={{ padding: '12px 14px' }}>ASSIGNED CLASS</th>
                 <th style={{ padding: '12px 14px' }}>ROLL NO</th>
                 <th style={{ padding: '12px 14px' }}>REGISTERED DATE</th>
@@ -442,7 +443,7 @@ export const AdminStudentsPage = () => {
             <tbody>
               {filteredStudents.length === 0 ? (
                 <tr>
-                  <td colSpan="6" style={{ padding: '40px', textAlign: 'center', color: 'var(--text-dim)' }}>
+                  <td colSpan="7" style={{ padding: '40px', textAlign: 'center', color: 'var(--text-dim)' }}>
                     No students found matching your criteria.
                   </td>
                 </tr>
@@ -474,12 +475,15 @@ export const AdminStudentsPage = () => {
                           </div>
                         </div>
                       </td>
+                      <td style={{ padding: '14px', color: '#A78BFA', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '12px', fontWeight: 600 }}>
+                        {stud.usn || '—'}
+                      </td>
                       <td style={{ padding: '14px' }}>
                         <span className="badge-pill badge-cyan" style={{ fontSize: '11px' }}>
                           {stud.className ? `${stud.className}` : 'Not Selected'}
                         </span>
                       </td>
-                      <td style={{ padding: '14px', color: 'var(--text-secondary)' }}>
+                      <td style={{ padding: '14px', color: '#A3E635', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontWeight: 600 }}>
                         {stud.rollNumber || '—'}
                       </td>
                       <td style={{ padding: '14px', color: 'var(--text-dim)', fontSize: '12px' }}>
@@ -919,15 +923,22 @@ export const AdminStudentsPage = () => {
                   </select>
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Roll Number</label>
-                  <input
-                    type="text"
-                    required
-                    value={formData.rollNumber}
-                    onChange={(e) => setFormData({ ...formData, rollNumber: e.target.value })}
-                    placeholder="e.g. 03-18"
-                    style={{ width: '100%', padding: '10px 14px', borderRadius: '12px', background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.12)', color: '#FFFFFF' }}
-                  />
+                  <label style={{ display: 'block', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '6px' }}>Roll Number (Auto-Assigned)</label>
+                  <div
+                    style={{
+                      width: '100%',
+                      padding: '10px 14px',
+                      borderRadius: '12px',
+                      background: 'rgba(163, 230, 53, 0.08)',
+                      border: '1px solid rgba(163, 230, 53, 0.25)',
+                      color: '#A3E635',
+                      fontSize: '13px',
+                      fontWeight: 600,
+                      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace'
+                    }}
+                  >
+                    Auto: {formData.classId.replace('c', '')}-XXX
+                  </div>
                 </div>
               </div>
 

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Search, Globe, LogOut, Shield, User, Sparkles, GraduationCap } from 'lucide-react';
+import { Search, Globe, LogOut, Shield, User, Sparkles, GraduationCap, Settings } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { StudentSettingsModal } from '../common/StudentSettingsModal';
 
 export const Navbar = ({ activeTab, setActiveTab, onOpenClassSelect }) => {
   const { currentUser, logout, switchRole, canSwitchRole } = useAuth();
@@ -9,6 +10,7 @@ export const Navbar = ({ activeTab, setActiveTab, onOpenClassSelect }) => {
   const [showLangMenu, setShowLangMenu] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const isAdmin = currentUser?.role === 'admin';
 
@@ -196,6 +198,19 @@ export const Navbar = ({ activeTab, setActiveTab, onOpenClassSelect }) => {
           )}
         </div>
 
+        {/* Student Settings Icon near Profile */}
+        {!isAdmin && (
+          <button
+            type="button"
+            className="nav-circle-btn"
+            title="Student Settings"
+            aria-label="Student Settings"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Settings size={15} />
+          </button>
+        )}
+
         {/* User Profile Pill matching screenshot ("Hammad" with round avatar) */}
         <div className="nav-user-pill">
           <img
@@ -228,6 +243,14 @@ export const Navbar = ({ activeTab, setActiveTab, onOpenClassSelect }) => {
           </button>
         </div>
       </div>
+
+      {!isAdmin && (
+        <StudentSettingsModal
+          isOpen={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          student={currentUser}
+        />
+      )}
     </header>
   );
 };

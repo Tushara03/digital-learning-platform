@@ -20,7 +20,8 @@
   "require": {
     "php": ">=7.4 || >=8.0",
     "mongodb/mongodb": "1.16.*",
-    "firebase/php-jwt": "^6.8"
+    "firebase/php-jwt": "^6.8",
+    "phpmailer/phpmailer": "^7.5"
   },
   "autoload": {
     "psr-4": {

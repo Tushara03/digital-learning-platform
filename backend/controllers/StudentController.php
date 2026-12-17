@@ -1,6 +1,7 @@
 <?php
 namespace App\Controllers;
 
+use App\Services\EmailService;
 use App\Services\MongoDBService;
 use App\Utils\Response;
 
@@ -23,7 +24,49 @@ class StudentController {
         return $user;
     }
 
-    // List all registered students (Admin Only - without password hashes)
+    // Generate unique permanent Roll Number (e.g. 5-001) and USN (e.g. LS26C5001) once at registration
+    private function generatePermanentIdentifiers($classId) {
+        $gradeNum = (int)preg_replace('/\D/', '', $classId);
+        if ($gradeNum < 1 || $gradeNum > 7) {
+            $gradeNum = 1;
+        }
+
+        $studentsInClass = $this->mongo->find('students', ['classId' => $classId]);
+        $maxSeq = 0;
+        $existingRolls = [];
+        foreach ($studentsInClass as $s) {
+            if (!empty($s['rollNumber'])) {
+                $existingRolls[$s['rollNumber']] = true;
+                if (preg_match('/^' . $gradeNum . '-(\d+)$/', $s['rollNumber'], $m)) {
+                    $num = (int)$m[1];
+                    if ($num > $maxSeq) $maxSeq = $num;
+                }
+            }
+        }
+        if (count($studentsInClass) > $maxSeq) {
+            $maxSeq = count($studentsInClass);
+        }
+
+        // Atomically advance sequence for this class and guarantee uniqueness
+        do {
+            $seq = $this->mongo->getNextSequence("roll_{$classId}", $maxSeq);
+            $padded = str_pad((string)$seq, 3, '0', STR_PAD_LEFT);
+            $rollNumber = "{$gradeNum}-{$padded}";
+            $usn = "LS26C{$gradeNum}{$padded}";
+            $maxSeq = $seq;
+        } while (
+            isset($existingRolls[$rollNumber]) ||
+            $this->mongo->findOne('students', ['rollNumber' => $rollNumber]) ||
+            $this->mongo->findOne('students', ['usn' => $usn])
+        );
+
+        return [
+            'rollNumber' => $rollNumber,
+            'usn' => $usn,
+        ];
+    }
+
+    // List all registered students strictly filtered by classId when specified (Admin Only)
     public function index() {
         $this->requireAdmin();
 
@@ -37,11 +80,20 @@ class StudentController {
 
         $students = $this->mongo->find('students', $filter);
 
+        // Enforce strict class isolation in memory as well
+        if ($classId && $classId !== 'all') {
+            $students = array_values(array_filter($students, function($s) use ($classId) {
+                return ($s['classId'] ?? '') === $classId;
+            }));
+        }
+
         if ($search) {
             $searchLower = strtolower($search);
             $students = array_values(array_filter($students, function($s) use ($searchLower) {
                 return (isset($s['name']) && strpos(strtolower($s['name']), $searchLower) !== false) ||
-                       (isset($s['email']) && strpos(strtolower($s['email']), $searchLower) !== false);
+                       (isset($s['email']) && strpos(strtolower($s['email']), $searchLower) !== false) ||
+                       (isset($s['usn']) && strpos(strtolower($s['usn']), $searchLower) !== false) ||
+                       (isset($s['rollNumber']) && strpos(strtolower($s['rollNumber']), $searchLower) !== false);
             }));
         }
 
@@ -92,7 +144,7 @@ class StudentController {
         ]);
     }
 
-    // Register a new student (Public Registration or Admin Enrollment - enforces unique email, password hashing, class selection)
+    // Register a new student (generates permanent sequential rollNumber & USN once)
     public function register() {
         $input = json_decode(file_get_contents('php://input'), true) ?: [];
         $name = trim($input['name'] ?? '');
@@ -102,7 +154,6 @@ class StudentController {
         $classId = trim($input['classId'] ?? '');
         $className = trim($input['className'] ?? '');
         $classStd = trim($input['classStd'] ?? '');
-        $rollNumber = trim($input['rollNumber'] ?? '');
 
         $caller = $this->auth->getAuthenticatedUser();
         $isAdminCaller = ($caller && ($caller['role'] ?? '') === 'admin');
@@ -117,7 +168,6 @@ class StudentController {
             return;
         }
 
-        // If an admin enrolls a student without typing a password in modal, set default onboarding password
         if ($isAdminCaller && empty($password) && empty($confirmPassword)) {
             $password = 'Welcome@123';
             $confirmPassword = 'Welcome@123';
@@ -179,6 +229,9 @@ class StudentController {
 
         $hashedPassword = password_hash($password, PASSWORD_BCRYPT);
 
+        // Auto-generate unique permanent Roll Number (e.g. 5-001) and USN (e.g. LS26C5001)
+        $identifiers = $this->generatePermanentIdentifiers($classId);
+
         $studentId = uniqid('s_');
         $newStudent = [
             'id' => $studentId,
@@ -187,12 +240,13 @@ class StudentController {
             'email' => $email,
             'emailOrUsername' => $email,
             'passwordHash' => $hashedPassword,
-            'role' => 'student', // Strictly enforce student role; public cannot register as admin
+            'role' => 'student',
             'classId' => $classId,
             'selectedClass' => $classId,
             'className' => $className,
             'classStd' => $classStd,
-            'rollNumber' => $rollNumber ?: strtoupper(substr($classId, 1, 1)) . '-' . rand(10, 99),
+            'rollNumber' => $identifiers['rollNumber'],
+            'usn' => $identifiers['usn'],
             'status' => 'active',
             'joinedDate' => date('Y-m-d'),
             'avatar' => $input['avatar'] ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80'
@@ -213,7 +267,7 @@ class StudentController {
         unset($newStudent['passwordHash']);
         unset($newStudent['password_hash']);
 
-        Response::success($newStudent, 'Student registration successful! You can now log in.', 201);
+        Response::success($newStudent, "Student registration successful! Roll Number: {$identifiers['rollNumber']}", 201);
     }
 
     // Toggle active / disabled status (Admin Only)
@@ -234,7 +288,7 @@ class StudentController {
         Response::success(['id' => $studentId, 'status' => $newStatus], "Student account has been {$newStatus}");
     }
 
-    // Update class assignment (Authenticated Student own record or Admin)
+    // Update class assignment (preserves permanent rollNumber & USN)
     public function updateClass($studentId) {
         $caller = $this->auth->getAuthenticatedUser();
         if (!$caller) {

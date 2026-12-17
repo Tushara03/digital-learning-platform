@@ -120,7 +120,7 @@ export const MyClassesPage = ({ onSwitchClass }) => {
                         {stud.name} {stud.id === currentUser?.id ? '(You)' : ''}
                       </span>
                       <span style={{ fontSize: '10.5px', color: 'var(--text-dim)' }}>
-                        Roll: {stud.rollNumber}
+                        Roll: {stud.rollNumber || '—'}{stud.usn ? ` • USN: ${stud.usn}` : ''}
                       </span>
                     </div>
                   </div>

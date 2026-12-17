@@ -16,6 +16,7 @@ import { AdminQuizManagementPage } from './pages/AdminQuizManagementPage';
 import { AdminHomeworkPage } from './pages/AdminHomeworkPage';
 import { AdminReportsPage } from './pages/AdminReportsPage';
 import { LoginPage } from './pages/LoginPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { AITutorPage } from './pages/AITutorPage';
 import { ChatbotDrawer } from './components/chatbot/ChatbotDrawer';
 import { PhoneCall, Mail } from 'lucide-react';
@@ -161,6 +162,10 @@ const MainApp = () => {
   useEffect(() => {
     if (checkingAuth) return;
 
+    if (normalizePath(window.location.pathname) === '/reset-password') {
+      return;
+    }
+
     if (!currentUser) {
       if (normalizePath(window.location.pathname) !== '/' || window.location.search !== '') {
         window.history.replaceState(null, '', '/');
@@ -199,10 +204,16 @@ const MainApp = () => {
     }
   }, [checkingAuth, currentUser, isAdmin]);
 
+  const [, setRouteSyncTick] = useState(0);
+
   // Handle browser Back / Forward navigation safely (prevents viewing protected pages after logout)
   useEffect(() => {
     const handlePopState = () => {
+      setRouteSyncTick((n) => n + 1);
       if (checkingAuth) return;
+      if (normalizePath(window.location.pathname) === '/reset-password') {
+        return;
+      }
       if (!currentUser) {
         if (normalizePath(window.location.pathname) !== '/' || window.location.search !== '') {
           window.history.replaceState(null, '', '/');
@@ -239,6 +250,20 @@ const MainApp = () => {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, [checkingAuth, currentUser, selectedSubjectCode, activeUnitId]);
+
+  // Password reset route (accessible via secure email token link)
+  if (normalizePath(window.location.pathname) === '/reset-password') {
+    const resetToken = new URLSearchParams(window.location.search).get('token') || '';
+    return (
+      <ResetPasswordPage
+        token={resetToken}
+        onBackToLogin={() => {
+          window.history.replaceState(null, '', '/');
+          setRouteSyncTick((n) => n + 1);
+        }}
+      />
+    );
+  }
 
   // Loading state while verifying session token on refresh
   if (checkingAuth) {

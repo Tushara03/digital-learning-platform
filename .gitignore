@@ -9,6 +9,7 @@ backend/vendor/
 
 # Backend env & secrets
 backend/.env
+backend/logs/
 backend/config/grok_secret.json
 frontend/.env
 frontend/.env.local

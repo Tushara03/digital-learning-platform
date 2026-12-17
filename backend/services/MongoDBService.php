@@ -109,4 +109,32 @@ class MongoDBService {
         $collection = $this->db->selectCollection($collectionName);
         return $collection->countDocuments($filter);
     }
+
+    public function getNextSequence($counterId, $minStart = 0) {
+        if (!$this->db) {
+            throw new \RuntimeException("MongoDB Community Server is not connected. Ensure MongoDB is running.");
+        }
+        $counters = $this->db->selectCollection('counters');
+        $existing = $counters->findOne(['_id' => $counterId]);
+        if (!$existing) {
+            try {
+                $counters->insertOne(['_id' => $counterId, 'seq' => (int)$minStart]);
+            } catch (\Throwable $e) {
+                // Concurrent insert ok; fall through to atomic increment
+            }
+        } elseif ((int)($existing['seq'] ?? 0) < (int)$minStart) {
+            $counters->updateOne(['_id' => $counterId, 'seq' => ['$lt' => (int)$minStart]], ['$set' => ['seq' => (int)$minStart]]);
+        }
+
+        $updated = $counters->findOneAndUpdate(
+            ['_id' => $counterId],
+            ['$inc' => ['seq' => 1]],
+            [
+                'upsert' => true,
+                'returnDocument' => \MongoDB\Operation\FindOneAndUpdate::RETURN_DOCUMENT_AFTER
+            ]
+        );
+
+        return (int)($updated['seq'] ?? ($minStart + 1));
+    }
 }

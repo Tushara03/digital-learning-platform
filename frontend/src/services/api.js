@@ -121,6 +121,50 @@ export const api = {
     return { success: true };
   },
 
+  requestPasswordReset: async (email = '') => {
+    try {
+      const res = await fetch(`${BACKEND_BASE_URL}?action=forgot_password`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ email: (email || '').trim() }),
+        signal: AbortSignal.timeout(8000)
+      });
+      const data = await res.json();
+      return {
+        success: Boolean(res.ok && data.success),
+        status: res.status,
+        message: data.message || (res.ok ? 'Reset link sent to your registered email.' : 'Unable to send reset link.')
+      };
+    } catch (e) {
+      console.error('Password reset request error:', e);
+      return { success: false, message: 'Could not reach the server to send the reset link. Please try again.' };
+    }
+  },
+
+  resetPassword: async ({ token, newPassword, confirmPassword }) => {
+    try {
+      const res = await fetch(`${BACKEND_BASE_URL}?action=reset_password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: (token || '').trim(),
+          newPassword,
+          confirmPassword
+        }),
+        signal: AbortSignal.timeout(8000)
+      });
+      const data = await res.json();
+      return {
+        success: Boolean(res.ok && data.success),
+        status: res.status,
+        message: data.message || (res.ok ? 'Password updated successfully.' : 'Failed to reset password.')
+      };
+    } catch (e) {
+      console.error('Reset password error:', e);
+      return { success: false, message: 'Could not connect to server to reset password.' };
+    }
+  },
+
   getCurrentUser: () => {
     return storage.getCurrentUser();
   },
@@ -491,9 +535,10 @@ export const api = {
 
   // Students Management & Registration (Connected to PHP REST API + MongoDB)
   getStudents: async (classId = null) => {
+    const normalizedFilter = classId && classId !== 'all' ? String(classId).trim().toLowerCase() : null;
     try {
-      const url = classId && classId !== 'all'
-        ? `${BACKEND_BASE_URL}?action=students&classId=${encodeURIComponent(classId)}`
+      const url = normalizedFilter
+        ? `${BACKEND_BASE_URL}?action=students&classId=${encodeURIComponent(normalizedFilter)}`
         : `${BACKEND_BASE_URL}?action=students`;
       const res = await fetch(url, {
         headers: getAuthHeaders(),
@@ -502,13 +547,18 @@ export const api = {
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.data)) {
-          return data.data;
+          return normalizedFilter
+            ? data.data.filter((s) => String(s.classId || '').trim().toLowerCase() === normalizedFilter)
+            : data.data;
         }
       }
     } catch (e) {
       console.warn('Backend getStudents fallback:', e);
     }
-    return storage.getStudents();
+    const fallbackList = storage.getStudents();
+    return normalizedFilter
+      ? fallbackList.filter((s) => String(s.classId || '').trim().toLowerCase() === normalizedFilter)
+      : fallbackList;
   },
 
   getRegistrationStats: async () => {
@@ -576,8 +626,7 @@ export const api = {
           confirmPassword: studentData.confirmPassword || studentData.confirm_password,
           classId: studentData.classId,
           className: studentData.className,
-          classStd: studentData.classStd,
-          rollNumber: studentData.rollNumber
+          classStd: studentData.classStd
         }),
         signal: AbortSignal.timeout(6000)
       });
