@@ -440,7 +440,7 @@ export const api = {
   },
 
   sendTutorMessage: async (message, studentContext = {}, conversationHistory = []) => {
-    // 1. Try secure PHP backend endpoint first
+    // 1. Try secure PHP backend endpoint first (Groq / Gemini / OpenRouter / xAI)
     try {
       const backendRes = await fetch(`${BACKEND_BASE_URL}?action=tutor`, {
         method: 'POST',
@@ -450,75 +450,25 @@ export const api = {
           history: conversationHistory.slice(-8),
           studentContext
         }),
-        signal: AbortSignal.timeout(12000)
+        signal: AbortSignal.timeout(25000)
       });
       if (backendRes.ok) {
         const data = await backendRes.json();
-        if (data.success && data.data?.reply) {
+        const modelLabel = data?.data?.model || '';
+        const isGenericOffline = modelLabel.toLowerCase().includes('offline-ready');
+        if (data.success && data.data?.reply && !isGenericOffline) {
           return {
             success: true,
             reply: data.data.reply,
-            model: data.data.model || 'AI Tutor'
+            model: modelLabel || 'AI Tutor'
           };
         }
       }
     } catch (err) {
-      console.warn('Backend AI Tutor unavailable, falling back to open-source model:', err);
+      console.warn('Backend AI Tutor unavailable, using built-in curriculum solver:', err);
     }
 
-    // 2. Fallback to open-source GPT endpoint directly
-    try {
-      const messagesPayload = [
-        {
-          role: 'system',
-          content: `You are the friendly, encouraging AI Tutor of the Karnataka Rural Digital Learning Platform, helping school children from Class 1 to Class 7.
-Context:
-- Student Class: ${studentContext.className || studentContext.classId || 'Class 5'}
-- Current Subject: ${studentContext.subjectName || studentContext.subject || 'General'}
-- Current Unit: ${studentContext.unitTitle || 'Lesson'}
-- Student Preferred Language: ${studentContext.preferredLanguage || 'English'}
-
-Instructions:
-1. Explain concepts in simple, step-by-step, age-appropriate language matching the child's class.
-2. If the subject is Kannada, respond in pure Kannada script (ಕನ್ನಡ).
-3. If the subject is Hindi, respond in pure Devanagari Hindi script (हिन्दी).
-4. If asked math questions, show step-by-step calculations clearly.
-5. Provide helpful hints for homework and quizzes rather than direct answers.
-6. Use relatable rural Indian examples (fields, trees, village schools, animals, festivals).
-7. Keep responses concise, warm, educational, and easy to read.`
-        },
-        ...conversationHistory.slice(-8).map(h => ({
-          role: (h.role || (h.sender === 'user' ? 'user' : 'assistant')),
-          content: h.content || h.text || ''
-        })).filter(h => h.content),
-        { role: 'user', content: message }
-      ];
-
-      const res = await fetch('https://text.pollinations.ai/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: messagesPayload,
-          model: 'openai',
-          temperature: 0.5
-        }),
-        signal: AbortSignal.timeout(18000)
-      });
-
-      if (res.ok) {
-        const text = await res.text();
-        if (text && text.trim().length > 0 && !text.includes('<!DOCTYPE html>')) {
-          return {
-            success: true,
-            reply: text.trim(),
-            model: 'GPT OSS (Open-Source Free Model)'
-          };
-        }
-      }
-    } catch (err) {
-      console.warn('Open-Source GPT endpoint busy, switching to internal tutor engine:', err);
-    }
-
+    // 2. Fallback to enhanced curriculum + step-by-step math/language solver
     return api.generateLocalTutorResponse(message, studentContext);
   },
 

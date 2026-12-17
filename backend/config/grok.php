@@ -2,41 +2,49 @@
 namespace App\Config;
 
 class GrokConfig {
-    public static function getApiKey() {
-        // 1. Check environment variables
-        $key = getenv('GROK_API_KEY') ?: (getenv('XAI_API_KEY') ?: ($_ENV['GROK_API_KEY'] ?? ($_ENV['XAI_API_KEY'] ?? null)));
-        if (!empty($key)) {
-            return trim($key);
+    private static function readKeyFromSources($envNames) {
+        foreach ($envNames as $name) {
+            $val = getenv($name) ?: ($_ENV[$name] ?? null);
+            if (!empty($val) && strpos(trim($val), 'your_') !== 0 && trim($val) !== 'disabled') {
+                return trim($val);
+            }
         }
 
-        // 2. Check backend/.env file
         $envFile = dirname(__DIR__) . '/.env';
         if (file_exists($envFile)) {
             $lines = file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
             foreach ($lines as $line) {
                 $line = trim($line);
-                if (empty($line) || $line[0] === '#') continue;
-                if (strpos($line, '=') !== false) {
-                    list($k, $v) = explode('=', $line, 2);
-                    $k = trim($k);
-                    $v = trim($v, " \t\n\r\0\x0B\"'");
-                    if ($k === 'GROK_API_KEY' || $k === 'XAI_API_KEY') {
-                        return $v;
-                    }
+                if (empty($line) || $line[0] === '#' || strpos($line, '=') === false) continue;
+                list($k, $v) = explode('=', $line, 2);
+                $k = trim($k);
+                $v = trim($v, " \t\n\r\0\x0B\"'");
+                if (in_array($k, $envNames, true) && !empty($v) && strpos($v, 'your_') !== 0 && $v !== 'disabled') {
+                    return $v;
                 }
             }
         }
-
-        // 3. Check server config file if present
-        $cfgFile = __DIR__ . '/grok_secret.json';
-        if (file_exists($cfgFile)) {
-            $json = json_decode(file_get_contents($cfgFile), true);
-            if (!empty($json['api_key'])) {
-                return trim($json['api_key']);
-            }
-        }
-
         return '';
+    }
+
+    public static function getApiKey() {
+        return self::readKeyFromSources(['GROK_API_KEY', 'XAI_API_KEY']);
+    }
+
+    public static function getGroqApiKey() {
+        return self::readKeyFromSources(['GROQ_API_KEY']);
+    }
+
+    public static function getGeminiApiKey() {
+        return self::readKeyFromSources(['GEMINI_API_KEY', 'GOOGLE_API_KEY']);
+    }
+
+    public static function getOpenRouterApiKey() {
+        return self::readKeyFromSources(['OPENROUTER_API_KEY']);
+    }
+
+    public static function getPollinationsApiKey() {
+        return self::readKeyFromSources(['POLLINATIONS_API_KEY']);
     }
 
     public static function getEndpoint() {
@@ -48,6 +56,6 @@ class GrokConfig {
     }
 
     public static function getTimeout() {
-        return 30; // seconds
+        return 30;
     }
 }

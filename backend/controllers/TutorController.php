@@ -45,7 +45,7 @@ class TutorController {
         if ($result['success']) {
             Response::success([
                 'reply' => $result['message'],
-                'model' => $result['model'] ?? 'grok-4.7',
+                'model' => $result['model'] ?? 'AI Tutor',
                 'context' => [
                     'class' => $context['className'] ?? 'Class 5',
                     'subject' => $context['subjectName'] ?? 'Mathematics',
@@ -53,7 +53,8 @@ class TutorController {
                 'note' => $result['note'] ?? null
             ]);
         } else {
-            Response::error($result['message'] ?? 'AI Tutor could not generate a response.', 500);
+            $status = (($result['error_type'] ?? '') === 'no_live_llm_key') ? 503 : 500;
+            Response::error($result['message'] ?? 'AI Tutor could not generate a response.', $status);
         }
     }
 }

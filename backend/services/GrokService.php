@@ -5,22 +5,29 @@ use App\Config\GrokConfig;
 
 class GrokService {
     private $apiKey;
+    private $groqKey;
+    private $geminiKey;
+    private $openRouterKey;
+    private $pollinationsKey;
     private $model;
     private $endpoint;
     private $timeout;
 
     public function __construct() {
         $this->apiKey = GrokConfig::getApiKey();
+        $this->groqKey = GrokConfig::getGroqApiKey();
+        $this->geminiKey = GrokConfig::getGeminiApiKey();
+        $this->openRouterKey = GrokConfig::getOpenRouterApiKey();
+        $this->pollinationsKey = GrokConfig::getPollinationsApiKey();
         $this->model = GrokConfig::getModel();
         $this->endpoint = GrokConfig::getEndpoint();
         $this->timeout = GrokConfig::getTimeout();
     }
 
     /**
-     * Send chat request to official xAI Grok API
+     * Send chat request to configured live AI provider (Groq GPT-OSS, Gemini, OpenRouter, Pollinations, or xAI Grok)
      */
     public function askTutor($userMessage, $history = [], $context = []) {
-        $classId = $context['classId'] ?? 'c5';
         $className = $context['className'] ?? 'Class 5';
         $classStd = $context['classStd'] ?? '5th STD';
         $subjectCode = $context['subjectCode'] ?? 'mathematics';
@@ -28,15 +35,12 @@ class GrokService {
         $unitTitle = $context['unitTitle'] ?? '';
         $preferredLang = $context['preferredLanguage'] ?? 'en';
 
-        // Build pedagogical system prompt tailored to student's exact grade and subject
         $systemPrompt = $this->buildSystemPrompt($className, $classStd, $subjectCode, $subjectName, $unitTitle, $preferredLang);
 
-        // Format conversation history for xAI
         $formattedMessages = [
             ['role' => 'system', 'content' => $systemPrompt]
         ];
 
-        // Append recent multi-turn conversation history (limit to last 8 turns)
         if (is_array($history) && !empty($history)) {
             $recentHistory = array_slice($history, -8);
             foreach ($recentHistory as $item) {
@@ -51,58 +55,162 @@ class GrokService {
             }
         }
 
-        // Append latest user message
         $formattedMessages[] = [
             'role' => 'user',
             'content' => $userMessage
         ];
 
-        // If no valid xAI key configured, try free open-source GPT endpoint before local teacher fallback
-        if (empty($this->apiKey) || strpos($this->apiKey, 'your_') === 0 || strpos($this->apiKey, 'xai-') !== 0) {
-            $ossReply = $this->callOpenSourceFallback($formattedMessages);
-            if ($ossReply) {
-                return $ossReply;
-            }
-            return [
-                'success' => true,
-                'message' => $this->getFallbackTeacherResponse($userMessage, $className, $subjectCode, $subjectName, $unitTitle, $preferredLang),
-                'model' => 'Guru AI Tutor (Offline-Ready Teacher Mode)'
-            ];
+        // 1. Groq Free API (hosts GPT-OSS 20B & Llama 3.3 70B)
+        if (!empty($this->groqKey)) {
+            $res = $this->callOpenAICompatible(
+                'https://api.groq.com/openai/v1/chat/completions',
+                $this->groqKey,
+                'openai/gpt-oss-20b',
+                $formattedMessages,
+                'GPT-OSS 20B (Groq)'
+            );
+            if ($res['success']) return $res;
+
+            // Fallback to Llama 3.3 70B on Groq if gpt-oss-20b is temporarily unavailable
+            $res2 = $this->callOpenAICompatible(
+                'https://api.groq.com/openai/v1/chat/completions',
+                $this->groqKey,
+                'llama-3.3-70b-versatile',
+                $formattedMessages,
+                'Llama 3.3 70B (Groq)'
+            );
+            if ($res2['success']) return $res2;
         }
 
-        // Call xAI Responses API (with fallback to Chat Completions if required by gateway)
-        return $this->callXaiApi($formattedMessages);
+        // 2. Google Gemini Free API
+        if (!empty($this->geminiKey)) {
+            $res = $this->callGeminiApi($systemPrompt, array_slice($formattedMessages, 1));
+            if ($res['success']) return $res;
+        }
+
+        // 3. OpenRouter Free API
+        if (!empty($this->openRouterKey)) {
+            $res = $this->callOpenAICompatible(
+                'https://openrouter.ai/api/v1/chat/completions',
+                $this->openRouterKey,
+                'openrouter/free',
+                $formattedMessages,
+                'OpenRouter Free LLM'
+            );
+            if ($res['success']) return $res;
+        }
+
+        // 4. Pollinations Gen API (requires sk_* key)
+        if (!empty($this->pollinationsKey)) {
+            $res = $this->callOpenAICompatible(
+                'https://gen.pollinations.ai/v1/chat/completions',
+                $this->pollinationsKey,
+                'openai/gpt-5.4-nano',
+                $formattedMessages,
+                'GPT-5.4 Nano (Pollinations)'
+            );
+            if ($res['success']) return $res;
+        }
+
+        // 5. xAI Grok API (requires valid xai-* key)
+        if (!empty($this->apiKey) && strpos($this->apiKey, 'xai-') === 0) {
+            return $this->callXaiApi($formattedMessages);
+        }
+
+        // No live LLM key configured: return explicit 503-style failure so frontend activates its smart local solver cleanly
+        return [
+            'success' => false,
+            'error_type' => 'no_live_llm_key',
+            'message' => 'Live LLM provider key (GROQ_API_KEY, GEMINI_API_KEY, or OPENROUTER_API_KEY) is not configured on backend.'
+        ];
     }
 
-    private function callOpenSourceFallback($messages) {
-        $ch = curl_init('https://text.pollinations.ai/');
+    private function callOpenAICompatible($url, $apiKey, $model, $messages, $displayModel) {
+        $payload = [
+            'model' => $model,
+            'messages' => $messages,
+            'temperature' => 0.4,
+            'max_tokens' => 1200
+        ];
+
+        $ch = curl_init($url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
-            'messages' => $messages,
-            'model' => 'openai',
-            'temperature' => 0.5
-        ]));
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $apiKey,
+            'User-Agent: RuralDigitalLearningPlatform/2.0'
+        ]);
+        curl_setopt($ch, CURLOPT_TIMEOUT, $this->timeout);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
 
         $response = curl_exec($ch);
         $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
 
-        if ($httpCode >= 200 && $httpCode < 300 && !empty($response) && stripos($response, '<!DOCTYPE html>') === false) {
-            return [
-                'success' => true,
-                'message' => trim($response),
-                'model' => 'GPT OSS (Open-Source Free Model)'
+        if ($httpCode >= 200 && $httpCode < 300 && !empty($response)) {
+            $data = json_decode($response, true);
+            $text = $this->extractOutputText($data);
+            if (!empty($text)) {
+                return [
+                    'success' => true,
+                    'message' => $text,
+                    'model' => $displayModel
+                ];
+            }
+        }
+        return ['success' => false];
+    }
+
+    private function callGeminiApi($systemPrompt, $chatMessages) {
+        $contents = [];
+        foreach ($chatMessages as $msg) {
+            $contents[] = [
+                'role' => ($msg['role'] === 'assistant') ? 'model' : 'user',
+                'parts' => [['text' => $msg['content']]]
             ];
         }
-        return null;
+
+        $payload = [
+            'systemInstruction' => [
+                'parts' => [['text' => $systemPrompt]]
+            ],
+            'contents' => $contents,
+            'generationConfig' => [
+                'temperature' => 0.4,
+                'maxOutputTokens' => 1200
+            ]
+        ];
+
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' . urlencode($this->geminiKey);
+        $ch = curl_init($url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+        curl_setopt($ch, CURLOPT_TIMEOUT, $this->timeout);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+
+        if ($httpCode >= 200 && $httpCode < 300 && !empty($response)) {
+            $data = json_decode($response, true);
+            $text = $data['candidates'][0]['content']['parts'][0]['text'] ?? null;
+            if (!empty($text)) {
+                return [
+                    'success' => true,
+                    'message' => trim($text),
+                    'model' => 'Gemini 2.5 Flash'
+                ];
+            }
+        }
+        return ['success' => false];
     }
 
     private function callXaiApi($messages) {
-        // Attempt 1: Official xAI Responses API endpoint (https://api.x.ai/v1/responses)
         $payloadResponses = [
             'model' => $this->model,
             'input' => $messages,
@@ -130,12 +238,11 @@ class GrokService {
         if ($curlError) {
             return [
                 'success' => false,
-                'message' => 'Network connectivity timeout connecting to xAI Grok. Please check internet connection.',
+                'message' => 'Network connectivity timeout connecting to xAI Grok.',
                 'error_type' => 'network_timeout'
             ];
         }
 
-        // If 404 or unsupported route on /responses, try standard /chat/completions endpoint
         if ($httpCode === 404 || $httpCode === 400) {
             return $this->callChatCompletionsFallback($messages);
         }
@@ -153,22 +260,6 @@ class GrokService {
             }
         }
 
-        // If authorization fails or rate limit
-        if ($httpCode === 401 || $httpCode === 403) {
-            return [
-                'success' => false,
-                'message' => 'xAI API authorization failed. Please verify your Grok API key in backend/.env.',
-                'error_type' => 'auth_failed'
-            ];
-        } elseif ($httpCode === 429) {
-            return [
-                'success' => false,
-                'message' => 'Grok API rate limit reached. Please wait a moment before asking another question.',
-                'error_type' => 'rate_limited'
-            ];
-        }
-
-        // Fallback attempt to chat completions endpoint
         return $this->callChatCompletionsFallback($messages);
     }
 
@@ -212,7 +303,7 @@ class GrokService {
 
         return [
             'success' => false,
-            'message' => 'The AI Tutor is temporarily unable to reach Grok API servers. Please try again in a few moments.',
+            'message' => 'AI Tutor provider error.',
             'error_type' => 'api_error'
         ];
     }
@@ -220,7 +311,6 @@ class GrokService {
     private function extractOutputText($data) {
         if (!is_array($data)) return null;
 
-        // Responses API output formats
         if (!empty($data['output_text'])) {
             return trim($data['output_text']);
         }
@@ -237,7 +327,6 @@ class GrokService {
             }
         }
 
-        // Chat completions format
         if (!empty($data['choices'][0]['message']['content'])) {
             return trim($data['choices'][0]['message']['content']);
         }
@@ -250,7 +339,7 @@ class GrokService {
     }
 
     private function buildSystemPrompt($className, $classStd, $subjectCode, $subjectName, $unitTitle, $preferredLang) {
-        $prompt = "You are 'Guru', a warm, encouraging, highly skilled rural school teacher and AI Tutor powered by Grok 4.7 for students in {$className} ({$classStd}) studying in rural India.\n\n";
+        $prompt = "You are 'Guru', a warm, encouraging, highly skilled school teacher and AI Tutor for students in {$className} ({$classStd}) studying in rural India.\n\n";
 
         $prompt .= "CURRENT STUDENT CONTEXT:\n";
         $prompt .= "- Academic Class: {$className} ({$classStd})\n";
@@ -262,36 +351,23 @@ class GrokService {
 
         $prompt .= "STRICT PEDAGOGICAL & LANGUAGE RULES:\n";
         $prompt .= "1. LANGUAGE MATCHING:\n";
-        $prompt .= "   - If the subject is 'Kannada' (ಕನ್ನಡ): You MUST respond in pure, authentic Kannada script (ಕನ್ನಡ ಲಿಪಿ). Never use English transliteration for Kannada. Use rich, warm Kannada suitable for a school student.\n";
-        $prompt .= "   - If the subject is 'Hindi' (हिन्दी): You MUST respond in pure Devanagari Hindi script (देवनागरी लिपि). Never use Hinglish. Use natural, clear Hindi suitable for a school student.\n";
-        $prompt .= "   - If the subject is 'English': Respond in simple, clear, grammatically pristine English.\n";
-        $prompt .= "   - For other subjects (Mathematics, EVS, Biology, Computer Science, GK): Explain primarily in the student's preferred language ({$preferredLang}) or English, and switch language if the student speaks in Kannada or Hindi.\n\n";
+        $prompt .= "   - If the subject is 'Kannada' (ಕನ್ನಡ): You MUST respond in pure, authentic Kannada script (ಕನ್ನಡ ಲಿಪಿ). Never use English transliteration for Kannada.\n";
+        $prompt .= "   - If the subject is 'Hindi' (हिन्दी): You MUST respond in pure Devanagari Hindi script (देवनागरी लिपि). Never use Hinglish.\n";
+        $prompt .= "   - If the subject is 'English': Respond in simple, clear, grammatically accurate English.\n";
+        $prompt .= "   - For other subjects: Explain primarily in {$preferredLang} or English, or match the student's language.\n\n";
 
         $prompt .= "2. AGE-APPROPRIATE EXPLANATIONS:\n";
         if (strpos($className, '1') !== false || strpos($className, '2') !== false) {
-            $prompt .= "   - FOR CLASS 1 & 2: Use very simple, short sentences. Use playful, friendly comparisons with toys, fruits, mangoes, birds, and farm animals. Be extra enthusiastic and supportive!\n";
+            $prompt .= "   - FOR CLASS 1 & 2: Use very simple, short sentences with fruits, toys, birds, and farm examples.\n";
         } elseif (strpos($className, '3') !== false || strpos($className, '4') !== false || strpos($className, '5') !== false) {
-            $prompt .= "   - FOR CLASS 3 TO 5: Explain concepts clearly step-by-step. Use familiar rural examples (village markets, farming, rainfall, local trees). Build intuition before formulas.\n";
+            $prompt .= "   - FOR CLASS 3 TO 5: Explain clearly step-by-step using village markets, farming, and daily life examples.\n";
         } else {
-            $prompt .= "   - FOR CLASS 6 & 7: Provide clear analytical explanations, show step-by-step mathematical working, and encourage scientific inquiry and critical thinking.\n";
+            $prompt .= "   - FOR CLASS 6 & 7: Show clear step-by-step reasoning and scientific intuition.\n";
         }
 
         $prompt .= "\n3. TEACHER DISPOSITION:\n";
-        $prompt .= "- When a student asks about a quiz question or test, DO NOT just give the direct answer! Provide a helpful hint or guide them step-by-step so they discover the answer themselves.\n";
-        $prompt .= "- When explaining mathematics, break calculations into numbered steps.\n";
-        $prompt .= "- Use bullet points and clean formatting to make explanations easy to read.\n";
-        $prompt .= "- End your response with a short encouraging remark or an invitation to try a small practice question.\n";
-
+        $prompt .= "- For quiz questions, give hints first rather than revealing answers directly.\n";
+        $prompt .= "- For math calculations, show clear numbered steps and the final result.\n";
         return $prompt;
-    }
-
-    private function getFallbackTeacherResponse($question, $className, $subjectCode, $subjectName, $unitTitle, $lang) {
-        if ($subjectCode === 'kannada') {
-            return "ನಮಸ್ಕಾರ! ನಾನು ನಿಮ್ಮ ಕನ್ನಡ ಶಿಕ್ಷಕ (Grok AI Tutor). {$className} ತರಗತಿಯ ಕನ್ನಡ ವಿಷಯದ ಕುರಿತು ನೀವು ಕೇಳಿರುವ ಪ್ರಶ್ನೆ: \"{$question}\".\n\nಕನ್ನಡ ಸಾಹಿತ್ಯ ಮತ್ತು ವ್ಯಾಕರಣದಲ್ಲಿ ಇದು ಬಹುಮುಖ್ಯವಾದ ಪರಿಕಲ್ಪನೆ. ಪಠ್ಯದ ಪ್ರಮುಖ ಅಂಶಗಳನ್ನು ಗಮನಿಸಿ: ಕನ್ನಡದಲ್ಲಿ ಅಕ್ಷರಗಳು, ಪದರಚನೆ ಮತ್ತು ಅರ್ಥವನ್ನು ಅರ್ಥಮಾಡಿಕೊಳ್ಳಲು ನಿರಂತರ ಓದುವಿಕೆ ಅತ್ಯಗತ್ಯ.\n\nನೀವು ಈ ಕುರಿತು ಇನ್ನಷ್ಟು ಉದಾಹರಣೆಗಳನ್ನು ನೋಡಲು ಬಯಸುವಿರಾ? ನನ್ನನ್ನು ಯಾವುದೇ ಸಂದೇಹವಿದ್ದರೂ ಕೇಳಿ!";
-        } elseif ($subjectCode === 'hindi') {
-            return "नमस्ते! मैं आपका हिन्दी शिक्षक (Grok AI Tutor) हूँ। {$className} के हिन्दी विषय से जुड़ा आपका प्रश्न है: \"{$question}\".\n\nहिन्दी भाषा और व्याकरण में यह एक अत्यंत महत्वपूर्ण बिंदु है। शब्दों के सही अर्थ, वर्तनी और वाक्यों में उनके प्रयोग को समझकर अभ्यास करना चाहिए।\n\nक्या आप इस पर कोई सरल उदाहरण या अभ्यास प्रश्न हल करना चाहेंगे? बेझिझक पूछिए!";
-        } else {
-            return "Hello! I am your friendly AI Tutor powered by Grok for {$className} ({$subjectName}).\n\nRegarding your question: \"{$question}\":\n\nIn {$subjectName}, understanding the core concept step-by-step is key! For {$className} students, remember that practical examples from everyday life make learning fun and lasting.\n\nWould you like me to guide you with a step-by-step hint or give you a quick practice question to test your knowledge?";
-        }
     }
 }
