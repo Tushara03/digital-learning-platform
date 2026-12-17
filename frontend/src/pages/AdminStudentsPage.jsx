@@ -49,12 +49,32 @@ export const AdminStudentsPage = () => {
   });
 
   const loadData = async () => {
-    const list = await api.getStudents();
+    const [list, cls] = await Promise.all([api.getStudents(), api.getClasses()]);
     setStudents(list);
-    const cls = await api.getClasses();
     setClasses(cls);
-    const st = await api.getRegistrationStats();
-    setStats(st);
+
+    const computedClassCounts = { c1: 0, c2: 0, c3: 0, c4: 0, c5: 0, c6: 0, c7: 0, unassigned: 0 };
+    let activeCount = 0;
+    let disabledCount = 0;
+    list.forEach((s) => {
+      if (s.classId && computedClassCounts[s.classId] !== undefined) {
+        computedClassCounts[s.classId]++;
+      } else {
+        computedClassCounts.unassigned++;
+      }
+      if ((s.status || 'active') === 'disabled') {
+        disabledCount++;
+      } else {
+        activeCount++;
+      }
+    });
+
+    setStats({
+      totalRegistered: list.length,
+      activeCount,
+      disabledCount,
+      classCounts: computedClassCounts
+    });
   };
 
   useEffect(() => {
