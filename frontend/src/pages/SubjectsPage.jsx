@@ -15,24 +15,24 @@ export const SubjectsPage = ({ onSelectSubject, onChangeClass }) => {
   const studentClassName = currentUser?.className || 'Class 1';
 
   useEffect(() => {
-    const fetch = async () => {
+    const fetchProgress = async () => {
       const data = await api.getSubjects();
       setSubjects(data);
 
-      // Load progress and badges for each subject in this specific class
+      const dash = await api.getDashboardProgress(studentClassId, currentUser?.id);
       const pMap = {};
       const bMap = {};
       for (const subj of data) {
-        const prog = await api.getStudentSubjectProgress(currentUser?.id, studentClassId, subj.code);
-        pMap[subj.code] = prog;
-
-        const badges = await api.getStudentBadges(currentUser?.id, studentClassId, subj.code);
-        bMap[subj.code] = badges.length;
+        const sp = (dash?.subjectProgress || []).find((p) => p.subjectCode === subj.code);
+        pMap[subj.code] = sp || { completedCount: 0, totalUnits: 25, progressPercentage: 0 };
+        bMap[subj.code] = (dash?.badges || []).filter(
+          (b) => b.subjectCode === subj.code && (!b.classId || b.classId === studentClassId)
+        ).length;
       }
       setProgressMap(pMap);
       setBadgesMap(bMap);
     };
-    fetch();
+    fetchProgress();
   }, [studentClassId, currentUser]);
 
   const getSubjectIcon = (code, color) => {

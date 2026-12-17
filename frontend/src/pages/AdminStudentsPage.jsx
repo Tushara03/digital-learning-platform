@@ -135,7 +135,6 @@ export const AdminStudentsPage = () => {
           <div>
             <div style={{ display: 'flex', gap: '8px', marginBottom: '6px' }}>
               <span className="badge-pill badge-lime">Student Directory</span>
-              <span className="badge-pill badge-cyan">MongoDB Sync</span>
               <span className="badge-pill badge-glass">{stats.totalRegistered} Unique Accounts</span>
             </div>
             <h1 style={{ fontSize: '24px', fontWeight: 700, color: '#FFFFFF', letterSpacing: '-0.3px' }}>
@@ -432,7 +431,6 @@ export const AdminStudentsPage = () => {
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.08)', color: 'var(--text-muted)', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                 <th style={{ padding: '12px 14px' }}>STUDENT</th>
-                <th style={{ padding: '12px 14px' }}>USN</th>
                 <th style={{ padding: '12px 14px' }}>ASSIGNED CLASS</th>
                 <th style={{ padding: '12px 14px' }}>ROLL NO</th>
                 <th style={{ padding: '12px 14px' }}>REGISTERED DATE</th>
@@ -443,7 +441,7 @@ export const AdminStudentsPage = () => {
             <tbody>
               {filteredStudents.length === 0 ? (
                 <tr>
-                  <td colSpan="7" style={{ padding: '40px', textAlign: 'center', color: 'var(--text-dim)' }}>
+                  <td colSpan="6" style={{ padding: '40px', textAlign: 'center', color: 'var(--text-dim)' }}>
                     No students found matching your criteria.
                   </td>
                 </tr>
@@ -474,9 +472,6 @@ export const AdminStudentsPage = () => {
                             </span>
                           </div>
                         </div>
-                      </td>
-                      <td style={{ padding: '14px', color: '#A78BFA', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: '12px', fontWeight: 600 }}>
-                        {stud.usn || '—'}
                       </td>
                       <td style={{ padding: '14px' }}>
                         <span className="badge-pill badge-cyan" style={{ fontSize: '11px' }}>

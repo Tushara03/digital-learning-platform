@@ -129,7 +129,6 @@ export const ChatbotDrawer = ({ onExpandToFull }) => {
             <Bot size={14} />
           </div>
           <span>AI Tutor</span>
-          <span className="badge-pill badge-glass" style={{ fontSize: '9px', padding: '2px 6px' }}>GPT OSS</span>
         </button>
       </div>
 
@@ -176,7 +175,7 @@ export const ChatbotDrawer = ({ onExpandToFull }) => {
                 <Bot size={18} color="var(--accent-cyan)" />
                 <div>
                   <h3 style={{ fontSize: '14px', fontWeight: 600, color: '#FFFFFF', margin: 0 }}>
-                    GPT OSS Tutor (Free)
+                    LearnSpace AI Tutor
                   </h3>
                   <span style={{ fontSize: '10.5px', color: 'var(--accent-lime)' }}>
                     Active • {currentUser?.className || 'Class 5'}
@@ -248,7 +247,7 @@ export const ChatbotDrawer = ({ onExpandToFull }) => {
               {loading && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--accent-cyan)', fontSize: '12px' }}>
                   <RefreshCw size={12} className="spin" />
-                  <span>Grok is thinking...</span>
+                  <span>AI Tutor is thinking...</span>
                 </div>
               )}
               <div ref={messagesEndRef} />
@@ -271,7 +270,7 @@ export const ChatbotDrawer = ({ onExpandToFull }) => {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleSend();
                 }}
-                placeholder="Ask Grok a question..."
+                placeholder="Ask your AI Tutor a question..."
                 disabled={loading}
                 style={{
                   flex: 1,

@@ -300,7 +300,7 @@ export const QUIZ_UI_STRINGS = {
     notAnswered: 'ಉತ್ತರಿಸಿಲ್ಲ',
     retakeBtn: 'ಮರುಪರೀಕ್ಷೆ ತೆಗೆದುಕೊಳ್ಳಿ',
     backToUnitsBtn: 'ಎಲ್ಲಾ ಘಟಕಗಳಿಗೆ ಹಿಂತಿರುಗಿ',
-    askTutorBtn: 'ಈ ಘಟಕದ ಬಗ್ಗೆ AI ಶಿಕ್ಷಕರನ್ನು (Grok) ಕೇಳಿ'
+    askTutorBtn: 'ಈ ಘಟಕದ ಬಗ್ಗೆ AI ಶಿಕ್ಷಕರನ್ನು ಕೇಳಿ'
   },
   hindi: {
     backBtn: 'सभी इकाइयों पर वापस जाएँ',
@@ -330,7 +330,7 @@ export const QUIZ_UI_STRINGS = {
     notAnswered: 'उत्तर नहीं दिया',
     retakeBtn: 'प्रश्नोत्तरी पुनः दें',
     backToUnitsBtn: 'सभी इकाइयों पर वापस जाएँ',
-    askTutorBtn: 'इस इकाई के बारे में AI शिक्षक (Grok) से पूछें'
+    askTutorBtn: 'इस इकाई के बारे में AI शिक्षक से पूछें'
   },
   default: {
     backBtn: 'Back to Units',
@@ -360,6 +360,6 @@ export const QUIZ_UI_STRINGS = {
     notAnswered: 'Not answered',
     retakeBtn: 'Retake Unit Quiz',
     backToUnitsBtn: 'Back to All Units',
-    askTutorBtn: 'Ask AI Tutor (Grok) About This Unit'
+    askTutorBtn: 'Ask AI Tutor About This Unit'
   }
 };

@@ -99,7 +99,6 @@ if (!$existingStudent) {
         'className' => 'Class 5',
         'classStd' => '5th STD',
         'rollNumber' => '5-001',
-        'usn' => 'LS26C5001',
         'passwordHash' => password_hash('password123', PASSWORD_BCRYPT),
         'status' => 'active',
         'joinedDate' => date('Y-m-d'),

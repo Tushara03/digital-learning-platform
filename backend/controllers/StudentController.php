@@ -24,8 +24,8 @@ class StudentController {
         return $user;
     }
 
-    // Generate unique permanent Roll Number (e.g. 5-001) and USN (e.g. LS26C5001) once at registration
-    private function generatePermanentIdentifiers($classId) {
+    // Generate unique permanent Roll Number (e.g. 5-001) once at registration
+    private function generateUniqueRollNumber($classId) {
         $gradeNum = (int)preg_replace('/\D/', '', $classId);
         if ($gradeNum < 1 || $gradeNum > 7) {
             $gradeNum = 1;
@@ -52,18 +52,13 @@ class StudentController {
             $seq = $this->mongo->getNextSequence("roll_{$classId}", $maxSeq);
             $padded = str_pad((string)$seq, 3, '0', STR_PAD_LEFT);
             $rollNumber = "{$gradeNum}-{$padded}";
-            $usn = "LS26C{$gradeNum}{$padded}";
             $maxSeq = $seq;
         } while (
             isset($existingRolls[$rollNumber]) ||
-            $this->mongo->findOne('students', ['rollNumber' => $rollNumber]) ||
-            $this->mongo->findOne('students', ['usn' => $usn])
+            $this->mongo->findOne('students', ['rollNumber' => $rollNumber])
         );
 
-        return [
-            'rollNumber' => $rollNumber,
-            'usn' => $usn,
-        ];
+        return $rollNumber;
     }
 
     // List all registered students strictly filtered by classId when specified (Admin Only)
@@ -92,7 +87,6 @@ class StudentController {
             $students = array_values(array_filter($students, function($s) use ($searchLower) {
                 return (isset($s['name']) && strpos(strtolower($s['name']), $searchLower) !== false) ||
                        (isset($s['email']) && strpos(strtolower($s['email']), $searchLower) !== false) ||
-                       (isset($s['usn']) && strpos(strtolower($s['usn']), $searchLower) !== false) ||
                        (isset($s['rollNumber']) && strpos(strtolower($s['rollNumber']), $searchLower) !== false);
             }));
         }
@@ -100,6 +94,7 @@ class StudentController {
         foreach ($students as &$s) {
             unset($s['passwordHash']);
             unset($s['password_hash']);
+            unset($s['usn']);
         }
 
         Response::success($students);
@@ -229,8 +224,8 @@ class StudentController {
 
         $hashedPassword = password_hash($password, PASSWORD_BCRYPT);
 
-        // Auto-generate unique permanent Roll Number (e.g. 5-001) and USN (e.g. LS26C5001)
-        $identifiers = $this->generatePermanentIdentifiers($classId);
+        // Auto-generate unique permanent Roll Number (e.g. 5-001) once at registration
+        $rollNumber = $this->generateUniqueRollNumber($classId);
 
         $studentId = uniqid('s_');
         $newStudent = [
@@ -245,8 +240,7 @@ class StudentController {
             'selectedClass' => $classId,
             'className' => $className,
             'classStd' => $classStd,
-            'rollNumber' => $identifiers['rollNumber'],
-            'usn' => $identifiers['usn'],
+            'rollNumber' => $rollNumber,
             'status' => 'active',
             'joinedDate' => date('Y-m-d'),
             'avatar' => $input['avatar'] ?? 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop&q=80'
@@ -256,18 +250,18 @@ class StudentController {
             $this->mongo->insertOne('students', $newStudent);
         } catch (\Throwable $e) {
             if (strpos($e->getMessage(), 'E11000') !== false || $e->getCode() === 11000) {
-                Response::error('A student account with this email address already exists (unique index constraint).', 409);
+                Response::error('A student account with this email address already exists.', 409);
                 return;
             }
             error_log('Student registration error: ' . $e->getMessage());
-            Response::error('Database error during student registration.', 500);
+            Response::error('Unable to complete student registration right now.', 500);
             return;
         }
 
         unset($newStudent['passwordHash']);
         unset($newStudent['password_hash']);
 
-        Response::success($newStudent, "Student registration successful! Roll Number: {$identifiers['rollNumber']}", 201);
+        Response::success($newStudent, "Student registration successful! Roll Number: {$rollNumber}", 201);
     }
 
     // Toggle active / disabled status (Admin Only)

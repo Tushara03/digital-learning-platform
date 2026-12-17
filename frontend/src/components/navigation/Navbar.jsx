@@ -1,22 +1,19 @@
 import React, { useState } from 'react';
-import { Search, Globe, LogOut, Shield, User, Sparkles, GraduationCap, Settings } from 'lucide-react';
+import { Globe, LogOut, Shield, User, Sparkles, GraduationCap, Settings } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { StudentSettingsModal } from '../common/StudentSettingsModal';
 
-export const Navbar = ({ activeTab, setActiveTab, onOpenClassSelect }) => {
+export const Navbar = ({ activeTab, setActiveTab }) => {
   const { currentUser, logout, switchRole, canSwitchRole } = useAuth();
   const { language, setLanguage, t, availableLanguages } = useLanguage();
   const [showLangMenu, setShowLangMenu] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const isAdmin = currentUser?.role === 'admin';
 
   const studentNavItems = [
     { key: 'dashboard', label: t('nav.dashboard') },
-    { key: 'selectClass', label: 'Select Class' },
     { key: 'subjects', label: t('nav.subjects') },
     { key: 'tutor', label: 'AI Tutor' },
     { key: 'homework', label: t('nav.homework') },
@@ -28,8 +25,6 @@ export const Navbar = ({ activeTab, setActiveTab, onOpenClassSelect }) => {
   const adminNavItems = [
     { key: 'adminDashboard', label: t('nav.dashboard') },
     { key: 'adminStudents', label: t('nav.students') },
-    { key: 'adminClasses', label: t('nav.classes') },
-    { key: 'adminSubjects', label: t('nav.subjects') },
     { key: 'adminQuizzes', label: t('nav.quizManagement') },
     { key: 'adminHomework', label: t('nav.homeworkManagement') },
     { key: 'adminReports', label: t('nav.reports') },
@@ -39,34 +34,28 @@ export const Navbar = ({ activeTab, setActiveTab, onOpenClassSelect }) => {
 
   return (
     <header className="glass-nav-bar">
-      {/* Search Circle on far left matching screenshot */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <button
-          className="nav-circle-btn"
-          title="Search lessons, quizzes..."
-          onClick={() => setSearchOpen(!searchOpen)}
-        >
-          <Search size={17} />
-        </button>
-        {searchOpen && (
-          <input
-            type="text"
-            placeholder={t('nav.search')}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            style={{
-              background: 'rgba(255, 255, 255, 0.08)',
-              border: '1px solid rgba(255, 255, 255, 0.15)',
-              color: '#FFFFFF',
-              borderRadius: '9999px',
-              padding: '6px 14px',
-              fontSize: '13px',
-              width: '180px',
-            }}
-            autoFocus
-          />
-        )}
-      </div>
+      {/* Brand Pill */}
+      <button
+        type="button"
+        onClick={() => setActiveTab(isAdmin ? 'adminDashboard' : 'dashboard')}
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          padding: '6px 12px',
+          background: 'rgba(200, 245, 53, 0.1)',
+          border: '1px solid rgba(200, 245, 53, 0.25)',
+          borderRadius: '9999px',
+          color: '#FFFFFF',
+          fontSize: '13px',
+          fontWeight: 700,
+          cursor: 'pointer',
+          flexShrink: 0,
+        }}
+      >
+        <Sparkles size={14} color="var(--accent-lime)" />
+        <span>LearnSpace</span>
+      </button>
 
       {/* Center Nav Items with Active Glass Highlight Pill */}
       <nav className="nav-links-center">
@@ -211,7 +200,7 @@ export const Navbar = ({ activeTab, setActiveTab, onOpenClassSelect }) => {
           </button>
         )}
 
-        {/* User Profile Pill matching screenshot ("Hammad" with round avatar) */}
+        {/* User Profile Pill with Roll Number for Students */}
         <div className="nav-user-pill">
           <img
             src={currentUser?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'}
@@ -224,15 +213,30 @@ export const Navbar = ({ activeTab, setActiveTab, onOpenClassSelect }) => {
             }}
           />
           <span style={{ fontSize: '13px', fontWeight: 500, color: '#E5E7EB' }}>
-            {currentUser?.name || 'Hammad'}
+            {currentUser?.name || 'Student'}
           </span>
+          {!isAdmin && currentUser?.rollNumber && (
+            <span
+              style={{
+                fontSize: '10.5px',
+                fontWeight: 600,
+                color: '#A3E635',
+                background: 'rgba(163, 230, 53, 0.12)',
+                padding: '2px 7px',
+                borderRadius: '9999px',
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              }}
+            >
+              Roll {currentUser.rollNumber}
+            </span>
+          )}
           <button
             onClick={logout}
             title={t('nav.logout')}
             style={{
               background: 'transparent',
               border: 'none',
-              color: '#6B7280',
+              color: '#9CA3AF',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',

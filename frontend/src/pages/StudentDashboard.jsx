@@ -1,41 +1,45 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ProgressStatsCard } from '../components/dashboard/ProgressStatsCard';
-import { FeaturedLearningCard } from '../components/dashboard/FeaturedLearningCard';
+import { DailyProgressAndStreakCard } from '../components/dashboard/DailyProgressAndStreakCard';
 import { ActivityAnalyticsCard } from '../components/dashboard/ActivityAnalyticsCard';
-import { MyScheduleCard } from '../components/dashboard/MyScheduleCard';
+import { AreasToImproveCard } from '../components/dashboard/AreasToImproveCard';
 import { LearningBreakdownCard } from '../components/dashboard/LearningBreakdownCard';
 import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
 export const StudentDashboard = ({ onNavigate }) => {
-  const [student, setStudent] = useState(null);
-  const [schedule, setSchedule] = useState([]);
-  const [breakdown, setBreakdown] = useState([]);
+  const { currentUser } = useAuth();
+  const [progress, setProgress] = useState(null);
+
+  const loadDashboardData = useCallback(async () => {
+    const classId = currentUser?.classId || 'c1';
+    const data = await api.getDashboardProgress(classId, currentUser?.id);
+    setProgress(data);
+  }, [currentUser?.classId, currentUser?.id]);
 
   useEffect(() => {
-    const loadDashboardData = async () => {
-      const user = api.getCurrentUser();
-      setStudent(user);
-
-      const sch = await api.getSchedule(user?.classId);
-      setSchedule(sch);
-
-      const bd = await api.getBreakdown();
-      setBreakdown(bd);
-    };
-
     loadDashboardData();
-  }, []);
+    const onFocus = () => loadDashboardData();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [loadDashboardData]);
 
   return (
     <div>
-      {/* Grade info indicator if selected */}
-      {student?.className && (
-        <div style={{ marginBottom: '14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span className="badge-pill badge-lime">{student.className} ({student.classStd || student.className})</span>
-            <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>Welcome to your personalized grade dashboard</span>
+      {/* Student Header Summary */}
+      {currentUser?.className && (
+        <div style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span className="badge-pill badge-lime">{currentUser.className} ({currentUser.classStd || currentUser.className})</span>
+            {currentUser.rollNumber && (
+              <span className="badge-pill badge-cyan">Roll No: {currentUser.rollNumber}</span>
+            )}
+            <span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
+              Welcome back, {currentUser.name || 'Student'}
+            </span>
           </div>
           <button
+            type="button"
             onClick={() => onNavigate('selectClass')}
             style={{
               background: 'transparent',
@@ -46,22 +50,37 @@ export const StudentDashboard = ({ onNavigate }) => {
               textDecoration: 'underline',
             }}
           >
-            Change Grade
+            Change Class
           </button>
         </div>
       )}
 
-      {/* TOP ROW: 3 Columns matching reference screenshot */}
+      {/* TOP ROW: Course Progress | Daily Progress & Streak | Weekly Mon-Sun Chart */}
       <div className="dashboard-grid-top">
-        <ProgressStatsCard student={student} />
-        <FeaturedLearningCard onContinue={() => onNavigate && onNavigate('subjects')} />
-        <ActivityAnalyticsCard activeHours={student?.activeHours || 24.9} />
+        <ProgressStatsCard progress={progress} />
+        <DailyProgressAndStreakCard
+          progress={progress}
+          onStartLearning={() => onNavigate && onNavigate('subjects')}
+        />
+        <ActivityAnalyticsCard progress={progress} />
       </div>
 
-      {/* BOTTOM ROW: 2 Columns matching reference screenshot */}
+      {/* BOTTOM ROW: Areas to Improve | Real 8-Subject Mastery */}
       <div className="dashboard-grid-bottom">
-        <MyScheduleCard scheduleList={schedule} />
-        <LearningBreakdownCard breakdownList={breakdown} />
+        <AreasToImproveCard
+          progress={progress}
+          onNavigateSubject={(subjectCode) => {
+            if (!onNavigate) return;
+            if (subjectCode) onNavigate('subjectUnits', { subjectCode });
+            else onNavigate('subjects');
+          }}
+          onOpenTutor={(subjectCode) => onNavigate && onNavigate('tutor', { subjectCode })}
+          onOpenHomework={() => onNavigate && onNavigate('homework')}
+        />
+        <LearningBreakdownCard
+          subjectProgress={progress?.subjectProgress || []}
+          onSelectSubject={(subjectCode) => onNavigate && onNavigate('subjectUnits', { subjectCode })}
+        />
       </div>
     </div>
   );

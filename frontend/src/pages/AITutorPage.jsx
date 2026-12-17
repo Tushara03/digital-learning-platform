@@ -109,8 +109,7 @@ export const AITutorPage = ({ initialSubjectCode, initialUnitTitle }) => {
         id: 'welcome_1',
         sender: 'tutor',
         text: welcomeText,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        model: 'Free AI Tutor'
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }
     ]);
   }, [selectedSubject, currentClass, currentStd]);
@@ -161,8 +160,7 @@ export const AITutorPage = ({ initialSubjectCode, initialUnitTitle }) => {
         id: `t_${Date.now()}`,
         sender: 'tutor',
         text: res.reply || 'I am ready to help you learn! Please ask your question.',
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        model: res.model || 'Grok 4.7'
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
 
       setMessages(prev => [...prev, tutorMsg]);
@@ -197,8 +195,7 @@ export const AITutorPage = ({ initialSubjectCode, initialUnitTitle }) => {
         id: `welcome_${Date.now()}`,
         sender: 'tutor',
         text: welcomeText,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        model: 'Grok 4.7'
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }
     ]);
   };
@@ -211,13 +208,12 @@ export const AITutorPage = ({ initialSubjectCode, initialUnitTitle }) => {
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
               <span className="badge-pill badge-cyan" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                <Bot size={13} /> GPT OSS (Open-Source AI)
+                <Bot size={13} /> LearnSpace AI Tutor
               </span>
               <span className="badge-pill badge-lime">{currentClass} ({currentStd})</span>
-              <span className="badge-pill badge-glass">100% Free • Zero Cost</span>
             </div>
             <h1 style={{ fontSize: '22px', fontWeight: 700, color: '#FFFFFF', letterSpacing: '-0.2px' }}>
-              GPT OSS Interactive AI Tutor — Rural Learning Guide
+              Guru — Your Interactive AI Tutor
             </h1>
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '4px' }}>
               Get friendly, step-by-step explanations, daily life examples, unit quiz hints, and practice questions in pure Kannada, Hindi, and English.
@@ -363,7 +359,7 @@ export const AITutorPage = ({ initialSubjectCode, initialUnitTitle }) => {
                   >
                     {!isUser && (
                       <span className="badge-pill badge-glass" style={{ fontSize: '9.5px', padding: '1px 6px' }}>
-                        {m.model || 'Grok 4.7'}
+                        LearnSpace Tutor
                       </span>
                     )}
                     <span>{m.time}</span>

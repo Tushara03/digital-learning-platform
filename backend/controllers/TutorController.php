@@ -45,7 +45,7 @@ class TutorController {
         if ($result['success']) {
             Response::success([
                 'reply' => $result['message'],
-                'model' => $result['model'] ?? 'AI Tutor',
+                'model' => 'LearnSpace AI Tutor',
                 'context' => [
                     'class' => $context['className'] ?? 'Class 5',
                     'subject' => $context['subjectName'] ?? 'Mathematics',
@@ -54,7 +54,7 @@ class TutorController {
             ]);
         } else {
             $status = (($result['error_type'] ?? '') === 'no_live_llm_key') ? 503 : 500;
-            Response::error($result['message'] ?? 'AI Tutor could not generate a response.', $status);
+            Response::error('AI Tutor is temporarily unavailable. Please try again in a moment.', $status);
         }
     }
 }

@@ -71,23 +71,20 @@ class AuthController {
                 return;
             }
 
-            // Preserve permanent rollNumber and USN; backfill only if a legacy account lacked USN
-            if (empty($user['usn']) && !empty($user['classId'])) {
+            // Preserve permanent rollNumber; backfill only if a legacy student account had none
+            if (empty($user['rollNumber']) && !empty($user['classId'])) {
                 $gradeNum = max(1, (int)preg_replace('/\D/', '', $user['classId']));
-                $roll = !empty($user['rollNumber']) ? $user['rollNumber'] : "{$gradeNum}-001";
-                $suffix = preg_match('/-(\d+)$/', $roll, $m) ? str_pad($m[1], 3, '0', STR_PAD_LEFT) : '001';
-                $usn = "LS26C{$gradeNum}{$suffix}";
-                $user['usn'] = $usn;
+                $roll = "{$gradeNum}-001";
                 $user['rollNumber'] = $roll;
                 try {
                     $this->mongo->updateOne('students', ['id' => $user['id']], [
-                        'usn' => $usn,
                         'rollNumber' => $roll
                     ]);
                 } catch (\Throwable $e) {
                     // non-fatal
                 }
             }
+            unset($user['usn']);
 
             $userRole = 'student';
         }
@@ -185,11 +182,10 @@ class AuthController {
         $sendRes = $this->emailService->sendPasswordResetEmail($student, $resetUrl);
 
         Response::success([
-            'emailSent' => (bool)($sendRes['sent'] ?? false),
-            'provider' => $sendRes['provider'] ?? ($sendRes['reason'] ?? 'mail_service')
+            'emailSent' => (bool)($sendRes['sent'] ?? false)
         ], ($sendRes['sent'] ?? false)
-            ? "A secure password reset link has been sent to {$student['email']}."
-            : "Password reset link generated for {$student['email']}. Configure SMTP/Resend credentials on the backend to deliver emails to your inbox.");
+            ? "A password reset link has been sent to {$student['email']}."
+            : "We could not send the reset email to {$student['email']} right now. Please try again later or contact your school coordinator.");
     }
 
     // Complete password reset using secure token
@@ -270,6 +266,7 @@ class AuthController {
 
         unset($user['passwordHash']);
         unset($user['password_hash']);
+        unset($user['usn']);
         Response::success(['user' => $user]);
     }
 

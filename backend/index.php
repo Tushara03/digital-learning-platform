@@ -10,6 +10,7 @@ require_once __DIR__ . '/controllers/AuthController.php';
 require_once __DIR__ . '/controllers/QuizController.php';
 require_once __DIR__ . '/controllers/HomeworkController.php';
 require_once __DIR__ . '/controllers/StudentController.php';
+require_once __DIR__ . '/controllers/ProgressController.php';
 require_once __DIR__ . '/config/grok.php';
 require_once __DIR__ . '/services/GrokService.php';
 require_once __DIR__ . '/controllers/TutorController.php';
@@ -21,6 +22,7 @@ use App\Controllers\AuthController;
 use App\Controllers\QuizController;
 use App\Controllers\HomeworkController;
 use App\Controllers\StudentController;
+use App\Controllers\ProgressController;
 use App\Controllers\TutorController;
 
 Cors::handle();
@@ -136,6 +138,26 @@ if ($action === 'homework' || strpos($path, 'homework') !== false) {
         }
     }
     Response::error('Invalid homework route or method', 400);
+}
+
+// Student progress, daily/weekly metrics & learning streak routes
+if ($action === 'progress' || strpos($path, 'progress') !== false) {
+    $progressCtrl = new ProgressController();
+    $sub = $_GET['sub'] ?? '';
+    if ($method === 'GET') {
+        if ($sub === 'admin_overview') {
+            $progressCtrl->adminOverview();
+        } else {
+            $progressCtrl->index();
+        }
+    } elseif ($method === 'POST') {
+        if ($sub === 'complete_lesson') {
+            $progressCtrl->completeLesson();
+        } elseif ($sub === 'record_quiz') {
+            $progressCtrl->recordQuiz();
+        }
+    }
+    Response::error('Invalid progress route or method', 400);
 }
 
 // AI Tutor routes

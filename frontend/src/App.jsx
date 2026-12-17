@@ -315,10 +315,11 @@ const MainApp = () => {
       case 'dashboard':
         return (
           <StudentDashboard
-            onNavigate={(tab) => {
-              if (tab === 'subjects') navigateToTab('subjects');
-              else if (tab === 'selectClass') navigateToTab('selectClass');
-              else navigateToTab(tab);
+            onNavigate={(tab, opts = {}) => {
+              if (opts?.subjectCode) {
+                setSelectedSubjectCode(opts.subjectCode);
+              }
+              navigateToTab(tab, opts);
             }}
           />
         );
@@ -401,7 +402,12 @@ const MainApp = () => {
       default:
         return (
           <StudentDashboard
-            onNavigate={(tab) => navigateToTab(tab)}
+            onNavigate={(tab, opts = {}) => {
+              if (opts?.subjectCode) {
+                setSelectedSubjectCode(opts.subjectCode);
+              }
+              navigateToTab(tab, opts);
+            }}
           />
         );
     }

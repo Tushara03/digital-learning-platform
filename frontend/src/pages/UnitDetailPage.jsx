@@ -14,14 +14,25 @@ export const UnitDetailPage = ({ unitId, onBack, onOpenTutor }) => {
   const [submittedResult, setSubmittedResult] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [newBadges, setNewBadges] = useState([]);
+  const [lessonCompleted, setLessonCompleted] = useState(false);
+  const [markingLesson, setMarkingLesson] = useState(false);
+  const [lessonFeedback, setLessonFeedback] = useState('');
 
   useEffect(() => {
     const fetchUnit = async () => {
       const u = await api.getUnitById(unitId);
       setUnit(u);
+      setLessonFeedback('');
+      if (u && currentUser?.id) {
+        const subjProg = await api.getStudentSubjectProgress(currentUser.id, u.classId, u.subjectCode);
+        const alreadyDone =
+          Array.isArray(subjProg?.completedLessonIds) &&
+          subjProg.completedLessonIds.includes(u.unitId);
+        setLessonCompleted(alreadyDone);
+      }
     };
     fetchUnit();
-  }, [unitId]);
+  }, [unitId, currentUser?.id]);
 
   if (!unit) {
     return (
@@ -63,6 +74,34 @@ export const UnitDetailPage = ({ unitId, onBack, onOpenTutor }) => {
       console.error(e);
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleMarkLessonComplete = async () => {
+    if (!unit || markingLesson) return;
+    setMarkingLesson(true);
+    setLessonFeedback('');
+    try {
+      const res = await api.completeLesson({
+        unitId: unit.unitId,
+        classId: unit.classId,
+        subjectCode: unit.subjectCode,
+        subjectName: unit.subjectName,
+        unitNumber: unit.unitNumber,
+        unitTitle: unit.unitTitle || unit.title
+      });
+      if (res.success) {
+        setLessonCompleted(true);
+        setLessonFeedback(
+          res.alreadyCompleted
+            ? 'You have already completed this lesson.'
+            : 'Lesson marked as completed! Your daily and subject progress has been updated.'
+        );
+      } else {
+        setLessonFeedback(res.message || 'Unable to mark lesson complete.');
+      }
+    } finally {
+      setMarkingLesson(false);
     }
   };
 
@@ -262,6 +301,36 @@ export const UnitDetailPage = ({ unitId, onBack, onOpenTutor }) => {
               <span style={{ fontSize: '12.5px', color: '#E2E8F0' }}>
                 {ui.ruralTipText}
               </span>
+            </div>
+
+            {/* Explicit Lesson Completion Button (prevents passive page-open inflation) */}
+            <div style={{ marginTop: '18px', paddingTop: '14px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+              <div style={{ fontSize: '12.5px', color: lessonCompleted ? '#34D399' : 'var(--text-muted)' }}>
+                {lessonFeedback || (lessonCompleted
+                  ? 'Lesson completed and counted toward your learning streak.'
+                  : 'Finished watching the video and reading the lesson guide? Mark this lesson complete.')}
+              </div>
+              <button
+                type="button"
+                onClick={handleMarkLessonComplete}
+                disabled={lessonCompleted || markingLesson}
+                className={lessonCompleted ? 'btn-primary-glass' : 'btn-accent'}
+                style={{
+                  width: 'auto',
+                  padding: '8px 18px',
+                  fontSize: '12.5px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  opacity: lessonCompleted ? 0.85 : 1,
+                  cursor: lessonCompleted ? 'default' : 'pointer',
+                  color: lessonCompleted ? '#34D399' : '#0F141C',
+                  borderColor: lessonCompleted ? 'rgba(52, 211, 153, 0.4)' : undefined
+                }}
+              >
+                <CheckCircle2 size={14} />
+                <span>{lessonCompleted ? 'Lesson Completed' : (markingLesson ? 'Saving...' : 'Mark Lesson Complete')}</span>
+              </button>
             </div>
           </div>
         </div>

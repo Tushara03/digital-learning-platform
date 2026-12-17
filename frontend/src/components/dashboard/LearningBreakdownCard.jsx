@@ -1,10 +1,7 @@
 import React from 'react';
-import { Check } from 'lucide-react';
-import { useLanguage } from '../../context/LanguageContext';
+import { Check, ChevronRight } from 'lucide-react';
 
-export const LearningBreakdownCard = ({ breakdownList = [] }) => {
-  const { t } = useLanguage();
-
+export const LearningBreakdownCard = ({ subjectProgress = [], onSelectSubject }) => {
   return (
     <div
       className="glass-panel"
@@ -17,65 +14,62 @@ export const LearningBreakdownCard = ({ breakdownList = [] }) => {
         overflow: 'hidden',
       }}
     >
-      {/* Background warm ambient bloom matching bottom right screenshot */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: '-30px',
-          right: '-20px',
-          width: '200px',
-          height: '200px',
-          background: 'radial-gradient(circle, rgba(220, 80, 80, 0.15) 0%, transparent 70%)',
-          pointerEvents: 'none',
-        }}
-      />
-
-      {/* Header */}
       <div>
-        <h3 style={{ fontSize: '14.5px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '18px' }}>
-          {t('dashboard.learningBreakdown')}
-        </h3>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+          <h3 style={{ fontSize: '15px', fontWeight: 600, color: '#FFFFFF', margin: 0 }}>
+            Subject Mastery
+          </h3>
+          <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>25 Units Each</span>
+        </div>
 
-        {/* List items matching screenshot */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          {breakdownList.map((item, idx) => (
-            <div
-              key={item.id || idx}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {subjectProgress.map((item) => (
+            <button
+              key={item.subjectCode}
+              type="button"
+              onClick={() => onSelectSubject?.(item.subjectCode)}
               style={{
+                width: '100%',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                paddingBottom: idx !== breakdownList.length - 1 ? '12px' : '0',
-                borderBottom: idx !== breakdownList.length - 1 ? '1px solid rgba(255, 255, 255, 0.05)' : 'none',
+                padding: '9px 10px',
+                borderRadius: '12px',
+                background: 'rgba(255, 255, 255, 0.03)',
+                border: '1px solid rgba(255, 255, 255, 0.06)',
+                cursor: 'pointer',
+                textAlign: 'left',
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
-                {/* Tiny checkmark icon */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
                 <div
                   style={{
-                    color: item.iconColor || 'var(--accent-lime)',
+                    color: item.completedCount > 0 ? (item.color || 'var(--accent-lime)') : 'var(--text-dim)',
                     display: 'flex',
                     alignItems: 'center',
-                    marginTop: '2px',
+                    flexShrink: 0,
                   }}
                 >
-                  <Check size={14} strokeWidth={3} />
+                  <Check size={14} strokeWidth={2.8} />
                 </div>
-                <div>
-                  <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block' }}>
-                    {item.lessonsCount}
+                <div style={{ minWidth: 0 }}>
+                  <span style={{ fontSize: '12.5px', fontWeight: 500, color: '#E2E8F0', display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {item.subjectName}
                   </span>
-                  <span style={{ fontSize: '13px', fontWeight: 500, color: '#E2E8F0', display: 'block', marginTop: '1px' }}>
-                    {item.name}
+                  <span style={{ fontSize: '10.5px', color: 'var(--text-muted)', display: 'block' }}>
+                    {item.completedCount} / {item.totalUnits || 25} Units
+                    {item.averageScore !== null && item.averageScore !== undefined ? ` • Avg ${item.averageScore}%` : ''}
                   </span>
                 </div>
               </div>
 
-              {/* Right-aligned hours */}
-              <span style={{ fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)' }}>
-                {item.hours}
-              </span>
-            </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                <span style={{ fontSize: '12px', fontWeight: 600, color: item.progressPercentage > 0 ? (item.color || 'var(--accent-lime)') : 'var(--text-dim)' }}>
+                  {item.progressPercentage}%
+                </span>
+                <ChevronRight size={13} color="var(--text-dim)" />
+              </div>
+            </button>
           ))}
         </div>
       </div>

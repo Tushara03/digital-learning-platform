@@ -89,7 +89,7 @@ export const AdminDashboard = ({ onNavigate }) => {
               School Administration & Academic Governance
             </h1>
             <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-              Monitoring 7 Classes (Grade 1-7), 8 Subjects, 1,400 Quiz capacity, and Homework evaluations.
+              Monitoring Classes 1–7, 8 core subjects, quizzes, and homework evaluations.
             </p>
           </div>
 
@@ -169,8 +169,8 @@ export const AdminDashboard = ({ onNavigate }) => {
         </div>
       </div>
 
-      {/* Two Column Section */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '20px' }}>
+      {/* Two Column Section (Responsive) */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px' }}>
         {/* Quick Management Shortcuts */}
         <div className="glass-panel" style={{ padding: '24px' }}>
           <h3 style={{ fontSize: '16px', fontWeight: 600, color: '#FFFFFF', marginBottom: '16px' }}>
@@ -338,12 +338,11 @@ export const AdminDashboard = ({ onNavigate }) => {
         </div>
 
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '640px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '520px' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.08)', color: 'var(--text-muted)', fontSize: '11.5px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                 <th style={{ padding: '11px 12px' }}>Roll Number</th>
                 <th style={{ padding: '11px 12px' }}>Student Name</th>
-                <th style={{ padding: '11px 12px' }}>USN</th>
                 <th style={{ padding: '11px 12px' }}>Email</th>
                 <th style={{ padding: '11px 12px' }}>Class</th>
               </tr>
@@ -351,13 +350,13 @@ export const AdminDashboard = ({ onNavigate }) => {
             <tbody>
               {loadingRoster && classStudents.length === 0 ? (
                 <tr>
-                  <td colSpan="5" style={{ padding: '28px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+                  <td colSpan="4" style={{ padding: '28px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
                     Loading students for {CLASS_ITEMS.find((c) => c.id === selectedClassId)?.name}...
                   </td>
                 </tr>
               ) : classStudents.length === 0 ? (
                 <tr>
-                  <td colSpan="5" style={{ padding: '28px', textAlign: 'center', color: 'var(--text-dim)', fontSize: '13px' }}>
+                  <td colSpan="4" style={{ padding: '28px', textAlign: 'center', color: 'var(--text-dim)', fontSize: '13px' }}>
                     No students registered in {CLASS_ITEMS.find((c) => c.id === selectedClassId)?.name} yet.
                   </td>
                 </tr>
@@ -371,9 +370,6 @@ export const AdminDashboard = ({ onNavigate }) => {
                     </td>
                     <td style={{ padding: '12px', fontWeight: 600, color: '#FFFFFF' }}>
                       {stud.name}
-                    </td>
-                    <td style={{ padding: '12px', color: '#A78BFA', fontWeight: 600, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
-                      {stud.usn || '—'}
                     </td>
                     <td style={{ padding: '12px', color: 'var(--text-secondary)' }}>
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>

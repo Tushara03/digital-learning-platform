@@ -1,29 +1,48 @@
 import React, { useState } from 'react';
-import { Shield, User, Lock, Mail, ArrowRight, Sparkles, UserPlus, BookOpen, CheckCircle, AlertCircle } from 'lucide-react';
+import { Shield, User, Lock, Mail, ArrowRight, Sparkles, UserPlus, CheckCircle, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useLanguage } from '../context/LanguageContext';
+import { api } from '../services/api';
 
 export const LoginPage = () => {
   const { login, register, loading } = useAuth();
-  const { t } = useLanguage();
 
-  // Mode: 'signin' or 'register'
+  // Mode: 'signin' (Login) or 'register' (Sign Up)
   const [mode, setMode] = useState('signin');
   const [role, setRole] = useState('student'); // 'student' or 'admin'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [resetSending, setResetSending] = useState(false);
 
   // Register Form State
   const [regData, setRegData] = useState({
     name: '',
     email: '',
     classId: 'c5',
-    rollNumber: '',
     password: '',
     confirmPassword: '',
   });
+
+  const handleForgotPassword = async () => {
+    setError('');
+    setSuccessMsg('');
+    if (!email.trim() || !email.includes('@')) {
+      setError('Enter your registered student email address above to receive a password reset link.');
+      return;
+    }
+    setResetSending(true);
+    try {
+      const res = await api.requestPasswordReset(email.trim());
+      if (res.success) {
+        setSuccessMsg(res.message || `A password reset link has been sent to ${email.trim()}.`);
+      } else {
+        setError(res.message || 'Unable to send reset link right now.');
+      }
+    } finally {
+      setResetSending(false);
+    }
+  };
 
   const handleRoleSelect = (newRole) => {
     setRole(newRole);
@@ -110,9 +129,8 @@ export const LoginPage = () => {
     });
 
     if (res.success) {
-      const assignedRoll = res.student?.rollNumber ? ` Roll No: ${res.student.rollNumber}` : '';
-      const assignedUsn = res.student?.usn ? ` • USN: ${res.student.usn}.` : '.';
-      setSuccessMsg(`Registration successful!${assignedRoll}${assignedUsn} Switching to sign-in...`);
+      const assignedRoll = res.student?.rollNumber ? ` Your Roll Number is ${res.student.rollNumber}.` : '';
+      setSuccessMsg(`Registration successful!${assignedRoll} Switching to login...`);
       setEmail(regData.email.trim().toLowerCase());
       setPassword(regData.password);
       setTimeout(() => {
@@ -146,14 +164,14 @@ export const LoginPage = () => {
             <Sparkles size={24} />
           </div>
           <h1 style={{ fontSize: '22px', fontWeight: 700, color: '#FFFFFF', marginBottom: '4px' }}>
-            Rural Digital Learning Hub
+            LearnSpace
           </h1>
           <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>
-            Classes 1 to 7 • High-Performance Glassmorphic Portal
+            Classes 1 to 7 • Digital Learning Platform
           </p>
         </div>
 
-        {/* Mode Selector: Sign In vs Register */}
+        {/* Mode Selector: Login vs Sign In / Sign Up */}
         <div
           style={{
             display: 'flex',
@@ -188,7 +206,7 @@ export const LoginPage = () => {
               transition: 'all 0.2s ease',
             }}
           >
-            Sign In
+            Login / Sign In
           </button>
           <button
             type="button"
@@ -215,7 +233,7 @@ export const LoginPage = () => {
               transition: 'all 0.2s ease',
             }}
           >
-            <UserPlus size={13} /> New Student Registration
+            <UserPlus size={13} /> Sign Up
           </button>
         </div>
 
@@ -317,10 +335,29 @@ export const LoginPage = () => {
                 </div>
               </div>
 
-              <div style={{ marginBottom: '24px' }}>
-                <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                  Password
-                </label>
+              <div style={{ marginBottom: '20px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <label style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+                    Password
+                  </label>
+                  {role === 'student' && (
+                    <button
+                      type="button"
+                      onClick={handleForgotPassword}
+                      disabled={resetSending}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: 'var(--accent-cyan)',
+                        fontSize: '11.5px',
+                        cursor: resetSending ? 'wait' : 'pointer',
+                        padding: 0
+                      }}
+                    >
+                      {resetSending ? 'Sending...' : 'Forgot Password?'}
+                    </button>
+                  )}
+                </div>
                 <div style={{ position: 'relative' }}>
                   <Lock size={15} color="var(--text-muted)" style={{ position: 'absolute', top: '12px', left: '12px' }} />
                   <input
@@ -348,28 +385,24 @@ export const LoginPage = () => {
                 className="btn-accent"
                 style={{ width: '100%', padding: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '13.5px' }}
               >
-                <span>{loading ? 'Verifying with MongoDB...' : `Sign in as ${role === 'admin' ? 'Headmaster' : 'Student'}`}</span>
+                <span>{loading ? 'Signing in...' : `Sign in as ${role === 'admin' ? 'Administrator' : 'Student'}`}</span>
                 <ArrowRight size={15} />
               </button>
             </form>
 
-            {/* Quick Demo Pre-fill helper */}
-            <div style={{ marginTop: '20px', textAlign: 'center', fontSize: '11px', color: 'var(--text-muted)' }}>
-              Quick Fill: {' '}
+            <div style={{ marginTop: '18px', textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)' }}>
+              New student?{' '}
               <button
                 type="button"
-                onClick={() => { setEmail('hammad@rurallearn.in'); setPassword('password123'); setRole('student'); }}
-                style={{ background: 'none', border: 'none', color: 'var(--accent-lime)', cursor: 'pointer', textDecoration: 'underline', padding: '0 4px', fontSize: '11px' }}
+                onClick={() => {
+                  setMode('register');
+                  setRole('student');
+                  setError('');
+                  setSuccessMsg('');
+                }}
+                style={{ background: 'none', border: 'none', color: 'var(--accent-lime)', cursor: 'pointer', textDecoration: 'underline', fontSize: '12px', padding: 0 }}
               >
-                Hammad (Student Class 5)
-              </button>
-              {' • '}
-              <button
-                type="button"
-                onClick={() => { setEmail('admin@rurallearn.in'); setPassword('admin123'); setRole('admin'); }}
-                style={{ background: 'none', border: 'none', color: '#60A5FA', cursor: 'pointer', textDecoration: 'underline', padding: '0 4px', fontSize: '11px' }}
-              >
-                Headmaster (Admin)
+                Create an account (Sign Up)
               </button>
             </div>
           </div>
@@ -378,10 +411,10 @@ export const LoginPage = () => {
           <div>
             <div style={{ marginBottom: '16px', padding: '10px 14px', borderRadius: '12px', background: 'rgba(200, 245, 53, 0.06)', border: '1px solid rgba(200, 245, 53, 0.15)' }}>
               <div style={{ fontSize: '12px', color: 'var(--accent-lime)', fontWeight: 500 }}>
-                Unique Student Account Registration
+                Student Account Sign Up
               </div>
               <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                Registered in MongoDB Community Server with secure bcrypt password hashing.
+                Register once with your class to receive your classroom Roll Number automatically.
               </div>
             </div>
 
@@ -413,7 +446,7 @@ export const LoginPage = () => {
 
               <div style={{ marginBottom: '12px' }}>
                 <label style={{ display: 'block', fontSize: '11.5px', color: 'var(--text-secondary)', marginBottom: '5px' }}>
-                  Email Address <span style={{ color: '#EF4444' }}>*</span> <span style={{ color: 'var(--accent-lime)', fontSize: '10.5px' }}>(MongoDB Unique Index)</span>
+                  Email Address <span style={{ color: '#EF4444' }}>*</span>
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Mail size={15} color="var(--text-muted)" style={{ position: 'absolute', top: '11px', left: '12px' }} />
@@ -542,7 +575,7 @@ export const LoginPage = () => {
                 className="btn-accent"
                 style={{ width: '100%', padding: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontSize: '13.5px' }}
               >
-                <span>{loading ? 'Saving to MongoDB...' : 'Register Student & Save Record'}</span>
+                <span>{loading ? 'Creating account...' : 'Create Student Account'}</span>
                 <ArrowRight size={15} />
               </button>
             </form>

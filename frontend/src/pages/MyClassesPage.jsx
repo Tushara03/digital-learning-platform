@@ -55,7 +55,7 @@ export const MyClassesPage = ({ onSwitchClass }) => {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '20px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '20px' }}>
         {/* Class Details & Timetable */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
           <div className="glass-panel" style={{ padding: '24px' }}>
@@ -120,7 +120,7 @@ export const MyClassesPage = ({ onSwitchClass }) => {
                         {stud.name} {stud.id === currentUser?.id ? '(You)' : ''}
                       </span>
                       <span style={{ fontSize: '10.5px', color: 'var(--text-dim)' }}>
-                        Roll: {stud.rollNumber || '—'}{stud.usn ? ` • USN: ${stud.usn}` : ''}
+                        Roll No: {stud.rollNumber || '—'}
                       </span>
                     </div>
                   </div>

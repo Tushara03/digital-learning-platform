@@ -9,7 +9,6 @@ import {
   Send,
   CheckCircle2,
   AlertCircle,
-  BadgeCheck,
   ShieldCheck
 } from 'lucide-react';
 import { api } from '../../services/api';
@@ -69,13 +68,6 @@ export const StudentSettingsModal = ({ isOpen, onClose, student }) => {
       value: student.email || 'Not available',
       icon: Mail,
       accent: '#22D3EE'
-    },
-    {
-      label: 'USN (University Serial Number)',
-      value: student.usn || 'Assigned on registration',
-      icon: BadgeCheck,
-      accent: '#A78BFA',
-      mono: true
     },
     {
       label: 'Class',
@@ -159,7 +151,7 @@ export const StudentSettingsModal = ({ isOpen, onClose, student }) => {
                 Student Settings
               </h2>
               <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '2px 0 0' }}>
-                Account profile, permanent ID &amp; password security
+                Account profile, roll number &amp; password security
               </p>
             </div>
           </div>

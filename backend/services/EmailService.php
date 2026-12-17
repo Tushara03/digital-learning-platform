@@ -47,7 +47,6 @@ class EmailService {
         $emailEsc = htmlspecialchars($toEmail, ENT_QUOTES, 'UTF-8');
         $className = htmlspecialchars($student['className'] ?? 'Your Class', ENT_QUOTES, 'UTF-8');
         $rollNumber = htmlspecialchars($student['rollNumber'] ?? 'Assigned', ENT_QUOTES, 'UTF-8');
-        $usn = htmlspecialchars($student['usn'] ?? 'LS-STUDENT', ENT_QUOTES, 'UTF-8');
         $loginTime = gmdate('d M Y, h:i A') . ' UTC';
         $portalUrl = htmlspecialchars($this->getAppUrl() . '/dashboard', ENT_QUOTES, 'UTF-8');
 
@@ -92,7 +91,7 @@ class EmailService {
                     </div>
                     <div style="font-size:12.5px;color:#d1d5db;line-height:1.6;">
                       <strong>Account:</strong> {$emailEsc}<br>
-                      <strong>Class:</strong> {$className} &nbsp;|&nbsp; <strong>Roll No:</strong> {$rollNumber} &nbsp;|&nbsp; <strong>USN:</strong> {$usn}<br>
+                      <strong>Class:</strong> {$className} &nbsp;|&nbsp; <strong>Roll No:</strong> {$rollNumber}<br>
                       <strong>Time:</strong> {$loginTime}
                     </div>
                   </td>
@@ -161,7 +160,7 @@ HTML;
 
         $textBody = "Welcome Back to LearnSpace, {$student['name']}!\n\n"
             . "Your login was confirmed successfully.\n"
-            . "Account: {$toEmail} | Class: {$student['className']} | Roll No: {$student['rollNumber']} | USN: {$student['usn']}\n\n"
+            . "Account: {$toEmail} | Class: {$student['className']} | Roll No: {$student['rollNumber']}\n\n"
             . "LearnSpace is a digital learning platform for rural education featuring educational videos, lessons, multilingual learning, quizzes, homework tracking, and AI Tutor.\n\n"
             . "Keep curious, stay consistent, and continue learning today!\n\n"
             . "Warm regards,\nTeam LearnSpace\nLearn Today. Grow Tomorrow.\n";

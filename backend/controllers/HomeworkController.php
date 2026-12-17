@@ -63,9 +63,42 @@ class HomeworkController {
             Response::error('Access denied.', 403);
         }
 
-        $input['submittedAt'] = date('Y-m-d H:i:s');
-        $input['status'] = 'Submitted';
-        $sub = $this->mongo->insertOne('homework_submissions', $input);
+        $studentId = $user['role'] === 'admin' ? $input['studentId'] : $user['id'];
+        $hwId = trim($input['homeworkId']);
+        $hwDoc = $this->mongo->findOne('homework', ['id' => $hwId]);
+        $existingSub = $this->mongo->findOne('homework_submissions', [
+            'homeworkId' => $hwId,
+            'studentId' => $studentId
+        ]);
+
+        $dateKey = (isset($input['dateKey']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $input['dateKey']))
+            ? $input['dateKey']
+            : gmdate('Y-m-d');
+
+        if ($existingSub) {
+            $this->mongo->updateOne('homework_submissions', ['id' => $existingSub['id']], [
+                'submissionText' => $input['submissionText'] ?? '',
+                'fileName' => $input['fileName'] ?? ($existingSub['fileName'] ?? 'homework_solution.pdf'),
+                'submittedAt' => date('Y-m-d H:i:s'),
+                'status' => 'Submitted'
+            ]);
+            $sub = $this->mongo->findOne('homework_submissions', ['id' => $existingSub['id']]);
+        } else {
+            $input['studentId'] = $studentId;
+            $input['submittedAt'] = date('Y-m-d H:i:s');
+            $input['status'] = 'Submitted';
+            $sub = $this->mongo->insertOne('homework_submissions', $input);
+
+            $progress = new ProgressController();
+            $progress->recordDailyActivity(
+                $studentId,
+                $dateKey,
+                "homework:{$hwId}",
+                'homework',
+                $hwDoc['title'] ?? 'Homework Submission',
+                $hwDoc['subjectName'] ?? ''
+            );
+        }
         Response::success($sub, 'Homework submitted successfully', 201);
     }
 

@@ -378,6 +378,34 @@ export const storage = {
   },
 
   // Progress Tracking (Units Completed per Student, Class, Subject)
+  markLessonCompleted: ({ unitId, classId, subjectCode, unitNumber }) => {
+    const user = storage.getCurrentUser();
+    const studentId = user?.id;
+    if (!studentId || !classId || !subjectCode || !unitNumber) {
+      return { alreadyCompleted: false };
+    }
+    const lessonKey = `dlp_lessons_v2`;
+    const lessonStore = JSON.parse(localStorage.getItem(lessonKey) || '{}');
+    const studentKey = `${studentId}_${classId}`;
+    const completedLessons = lessonStore[studentKey] || [];
+    const alreadyCompleted = completedLessons.includes(unitId);
+    if (!alreadyCompleted) {
+      completedLessons.push(unitId);
+      lessonStore[studentKey] = completedLessons;
+      localStorage.setItem(lessonKey, JSON.stringify(lessonStore));
+    }
+
+    const progressStore = JSON.parse(localStorage.getItem(KEYS.PROGRESS) || '{}');
+    const key = `${studentId}_${classId}_${subjectCode}`;
+    const completedUnits = progressStore[key] || [];
+    if (!completedUnits.includes(unitNumber)) {
+      completedUnits.push(unitNumber);
+      progressStore[key] = completedUnits.sort((a, b) => a - b);
+      localStorage.setItem(KEYS.PROGRESS, JSON.stringify(progressStore));
+    }
+    return { alreadyCompleted };
+  },
+
   getStudentSubjectProgress: (studentId, classId, subjectCode) => {
     const progressStore = JSON.parse(localStorage.getItem(KEYS.PROGRESS) || '{}');
     const key = `${studentId}_${classId}_${subjectCode}`;

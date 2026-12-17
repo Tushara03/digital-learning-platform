@@ -13,6 +13,95 @@ const BACKEND_BASE_URL = ENV_API_URL
   ? (ENV_API_URL.endsWith('.php') ? ENV_API_URL : `${ENV_API_URL}/index.php`)
   : '/api/index.php';
 
+const getLocalDateKey = () => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const buildEmptyProgress = (classId = 'c1') => {
+  const todayKey = getLocalDateKey();
+  const now = new Date();
+  const dow = now.getDay(); // 0=Sun..6=Sat
+  const diffToMon = dow === 0 ? -6 : 1 - dow;
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMon);
+  const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const fullDayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const days = dayNames.map((day, idx) => {
+    const dt = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + idx);
+    const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    return {
+      day,
+      fullDay: fullDayNames[idx],
+      dateKey: key,
+      completedCount: 0,
+      percentage: 0,
+      isToday: key === todayKey
+    };
+  });
+
+  return {
+    classId,
+    overall: {
+      completedUnitsCount: 0,
+      totalUnits: 200,
+      completedLessonsCount: 0,
+      passedQuizzesCount: 0,
+      quizAttemptsCount: 0,
+      submittedHomeworkCount: 0,
+      assignedHomeworkCount: 0,
+      pendingHomeworkCount: 0,
+      completedActivitiesTotal: 0,
+      totalAvailableActivities: 200,
+      percentage: 0
+    },
+    subjectProgress: SUBJECT_LIST.map((s) => ({
+      subjectCode: s.code,
+      subjectName: s.name,
+      color: s.color,
+      completedUnits: [],
+      completedLessonIds: [],
+      passedQuizIds: [],
+      completedCount: 0,
+      totalUnits: 25,
+      progressPercentage: 0,
+      attemptsCount: 0,
+      averageScore: null
+    })),
+    daily: {
+      todayDate: todayKey,
+      completedToday: 0,
+      dailyTarget: 3,
+      dailyPercentage: 0,
+      lessonsToday: 0,
+      quizzesToday: 0,
+      homeworkToday: 0,
+      recentActivityDays: []
+    },
+    weekly: {
+      weekStart: days[0]?.dateKey || todayKey,
+      weekEnd: days[6]?.dateKey || todayKey,
+      days,
+      weeklyCompletedCount: 0,
+      weeklyTarget: 21,
+      weeklyPercentage: 0,
+      activeDaysThisWeek: 0
+    },
+    streak: {
+      currentStreak: 0,
+      longestStreak: 0,
+      totalActiveDays: 0,
+      completedToday: false
+    },
+    areasToImprove: [],
+    hasSufficientData: false,
+    badges: [],
+    attempts: []
+  };
+};
+
 const getAuthHeaders = () => {
   const token = localStorage.getItem('dlp_session_token');
   const headers = { 'Content-Type': 'application/json' };
@@ -45,8 +134,8 @@ export const api = {
         return { success: false, message: data.message || 'Login failed. Please verify your credentials.' };
       }
     } catch (e) {
-      console.error('Authentication server connection error:', e);
-      return { success: false, message: 'Could not connect to authentication server. Please ensure the backend is online and try again.' };
+      console.error('Authentication connection error:', e);
+      return { success: false, message: 'Unable to sign in right now. Please try again in a moment.' };
     }
   },
 
@@ -238,7 +327,9 @@ export const api = {
   },
 
   getUnitAttempts: async (studentId, unitId) => {
-    return storage.getUnitAttempts(studentId, unitId);
+    const prog = await api.getDashboardProgress(null, studentId);
+    const list = Array.isArray(prog?.attempts) ? prog.attempts : storage.getUnitAttempts(studentId, unitId);
+    return unitId ? list.filter((a) => a.unitId === unitId) : list;
   },
 
   // Quizzes Management
@@ -298,7 +389,43 @@ export const api = {
     return api.submitUnitQuiz(quizId, studentId, answers);
   },
 
-  // Unit Quiz Submission
+  // Complete a unit lesson cleanly (idempotent per student + unitId)
+  completeLesson: async ({ unitId, classId, subjectCode, subjectName, unitNumber, unitTitle }) => {
+    const todayKey = getLocalDateKey();
+    try {
+      const res = await fetch(`${BACKEND_BASE_URL}?action=progress&sub=complete_lesson`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          unitId,
+          classId,
+          subjectCode,
+          subjectName,
+          unitNumber,
+          unitTitle,
+          dateKey: todayKey
+        }),
+        signal: AbortSignal.timeout(8000)
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        storage.markLessonCompleted({ unitId, classId, subjectCode, unitNumber });
+        return {
+          success: true,
+          alreadyCompleted: Boolean(data.data?.alreadyCompleted),
+          progress: data.data?.progress || null,
+          message: data.message
+        };
+      }
+      return { success: false, message: data.message || 'Unable to save lesson completion.' };
+    } catch (e) {
+      console.warn('Offline lesson completion saved locally:', e);
+      const localRes = storage.markLessonCompleted({ unitId, classId, subjectCode, unitNumber });
+      return { success: true, alreadyCompleted: localRes.alreadyCompleted };
+    }
+  },
+
+  // Unit Quiz Submission (persisted in MongoDB + local mirror)
   submitUnitQuiz: async (unitId, studentId, answers) => {
     const unit = storage.getUnitById(unitId);
     if (!unit) throw new Error('Unit not found');
@@ -314,8 +441,9 @@ export const api = {
     const total = questions.length || 1;
     const percentage = Math.round((correctCount / total) * 100);
     const passed = percentage >= 70;
+    const todayKey = getLocalDateKey();
 
-    const attempt = {
+    let attempt = {
       attemptId: `att_${Date.now()}`,
       unitId: unit.unitId,
       studentId,
@@ -330,9 +458,40 @@ export const api = {
       correctCount,
       percentage,
       passed,
-      attemptedAt: new Date().toISOString().split('T')[0],
+      attemptedAt: todayKey,
       completedAt: new Date().toISOString()
     };
+
+    try {
+      const res = await fetch(`${BACKEND_BASE_URL}?action=progress&sub=record_quiz`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({
+          unitId: unit.unitId,
+          classId: unit.classId,
+          subjectCode: unit.subjectCode,
+          subjectName: unit.subjectName || unit.subjectCode,
+          unitNumber: unit.unitNumber,
+          unitTitle: unit.unitTitle || unit.title,
+          score: correctCount,
+          total: questions.length,
+          dateKey: todayKey
+        }),
+        signal: AbortSignal.timeout(8000)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.data?.attempt) {
+          attempt = {
+            ...attempt,
+            ...data.data.attempt,
+            newBadges: data.data.newBadges || []
+          };
+        }
+      }
+    } catch (e) {
+      console.warn('Quiz sync fallback to local storage:', e);
+    }
 
     storage.saveUnitAttempt(attempt);
     return attempt;
@@ -344,10 +503,10 @@ export const api = {
       const url = classId
         ? `${BACKEND_BASE_URL}?action=homework&classId=${encodeURIComponent(classId)}`
         : `${BACKEND_BASE_URL}?action=homework`;
-      const res = await fetch(url, { headers: getAuthHeaders(), signal: AbortSignal.timeout(3000) });
+      const res = await fetch(url, { headers: getAuthHeaders(), signal: AbortSignal.timeout(5000) });
       if (res.ok) {
         const data = await res.json();
-        if (data.success && Array.isArray(data.data) && data.data.length > 0) {
+        if (data.success && Array.isArray(data.data)) {
           return data.data;
         }
       }
@@ -368,11 +527,11 @@ export const api = {
       if (studentId) params.set('studentId', studentId);
       const res = await fetch(`${BACKEND_BASE_URL}?${params.toString()}`, {
         headers: getAuthHeaders(),
-        signal: AbortSignal.timeout(3000)
+        signal: AbortSignal.timeout(5000)
       });
       if (res.ok) {
         const data = await res.json();
-        if (data.success && Array.isArray(data.data) && data.data.length > 0) {
+        if (data.success && Array.isArray(data.data)) {
           return data.data;
         }
       }
@@ -388,13 +547,22 @@ export const api = {
 
   submitHomework: async (submissionData) => {
     const subs = storage.getSubmissions();
+    const todayKey = getLocalDateKey();
     const newSub = {
       id: `sub_${Date.now()}`,
       ...submissionData,
+      dateKey: todayKey,
       status: 'Submitted',
-      submittedAt: new Date().toISOString().split('T')[0]
+      submittedAt: todayKey
     };
-    subs.push(newSub);
+    const existingIdx = subs.findIndex(
+      (s) => s.homeworkId === submissionData.homeworkId && s.studentId === submissionData.studentId
+    );
+    if (existingIdx !== -1) {
+      subs[existingIdx] = { ...subs[existingIdx], ...newSub };
+    } else {
+      subs.push(newSub);
+    }
     storage.saveSubmissions(subs);
 
     try {
@@ -402,7 +570,7 @@ export const api = {
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify(newSub),
-        signal: AbortSignal.timeout(3000)
+        signal: AbortSignal.timeout(6000)
       });
     } catch (e) {
       // Saved locally
@@ -520,17 +688,81 @@ export const api = {
     return generateFreeTutorResponse(message, context);
   },
 
+  // Database-Backed Student Progress, Daily/Weekly Activity, Streaks & Areas to Improve
+  getDashboardProgress: async (classId = null, studentId = null) => {
+    const currentUser = storage.getCurrentUser();
+    const resolvedClassId = classId || currentUser?.classId || 'c1';
+    const todayKey = getLocalDateKey();
+
+    try {
+      const params = new URLSearchParams({ action: 'progress', today: todayKey });
+      if (resolvedClassId) params.set('classId', resolvedClassId);
+      if (studentId && currentUser?.role === 'admin') {
+        params.set('studentId', studentId);
+      }
+      const res = await fetch(`${BACKEND_BASE_URL}?${params.toString()}`, {
+        headers: getAuthHeaders(),
+        signal: AbortSignal.timeout(8000)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.data) {
+          return data.data;
+        }
+      }
+    } catch (e) {
+      console.warn('Progress API fallback:', e);
+    }
+
+    return buildEmptyProgress(resolvedClassId);
+  },
+
+  getAdminReportsOverview: async () => {
+    try {
+      const res = await fetch(`${BACKEND_BASE_URL}?action=progress&sub=admin_overview`, {
+        headers: getAuthHeaders(),
+        signal: AbortSignal.timeout(8000)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.success && data.data) {
+          return data.data;
+        }
+      }
+    } catch (e) {
+      console.warn('Admin overview API error:', e);
+    }
+    return null;
+  },
+
   // Progress & Badges
   getStudentSubjectProgress: async (studentId, classId, subjectCode) => {
+    const dash = await api.getDashboardProgress(classId, studentId);
+    const subj = (dash?.subjectProgress || []).find((s) => s.subjectCode === subjectCode);
+    if (subj) {
+      return subj;
+    }
     return storage.getStudentSubjectProgress(studentId, classId, subjectCode);
   },
 
   getStudentOverallProgress: async (studentId, classId) => {
+    const dash = await api.getDashboardProgress(classId, studentId);
+    if (dash?.overall) {
+      return {
+        totalCompleted: dash.overall.completedUnitsCount || 0,
+        totalUnits: dash.overall.totalUnits || 200,
+        percentage: dash.overall.percentage || 0
+      };
+    }
     return storage.getStudentOverallProgress(studentId, classId);
   },
 
   getStudentBadges: async (studentId, classId, subjectCode) => {
-    return storage.getStudentBadges(studentId, classId, subjectCode);
+    const dash = await api.getDashboardProgress(classId, studentId);
+    let list = Array.isArray(dash?.badges) ? dash.badges : storage.getStudentBadges(studentId, classId, subjectCode);
+    if (classId) list = list.filter((b) => !b.classId || b.classId === classId);
+    if (subjectCode) list = list.filter((b) => b.subjectCode === subjectCode);
+    return list;
   },
 
   // Students Management & Registration (Connected to PHP REST API + MongoDB)
@@ -584,32 +816,29 @@ export const api = {
     const student = allStudents.find(s => s.id === studentId || s.studentId === studentId) || null;
     const classId = student?.classId || 'c1';
 
-    let totalCompleted = 0;
-    const subjectProgress = SUBJECT_LIST.map((subj) => {
-      const p = storage.getStudentSubjectProgress(studentId, classId, subj.code);
-      totalCompleted += p.completedCount;
-      return {
-        subjectCode: subj.code,
-        subjectName: subj.name,
-        completedCount: p.completedCount,
-        percentage: p.progressPercentage,
-      };
-    });
-
-    const overallPercentage = Math.round((totalCompleted / (8 * 25)) * 100);
-    const badges = storage.getStudentBadges(studentId);
-    const attempts = storage.getUnitAttempts(studentId);
+    const prog = await api.getDashboardProgress(classId, studentId);
+    const subjectProgress = (prog?.subjectProgress || SUBJECT_LIST.map((s) => ({
+      subjectCode: s.code,
+      subjectName: s.name,
+      completedCount: 0,
+      progressPercentage: 0
+    }))).map((sp) => ({
+      subjectCode: sp.subjectCode,
+      subjectName: sp.subjectName,
+      completedCount: sp.completedCount || 0,
+      percentage: sp.progressPercentage || 0
+    }));
 
     return {
       student,
       overallProgress: {
-        totalCompleted,
-        totalUnits: 200,
-        percentage: overallPercentage,
+        totalCompleted: prog?.overall?.completedUnitsCount || 0,
+        totalUnits: prog?.overall?.totalUnits || 200,
+        percentage: prog?.overall?.percentage || 0,
         subjectProgress,
       },
-      badges,
-      attempts,
+      badges: prog?.badges || [],
+      attempts: prog?.attempts || [],
     };
   },
 
@@ -645,8 +874,8 @@ export const api = {
         };
       }
     } catch (e) {
-      console.error('Backend registration error:', e);
-      return { success: false, message: 'Could not connect to the registration server. Please verify the PHP and MongoDB backend.' };
+      console.error('Registration connection error:', e);
+      return { success: false, message: 'Unable to complete registration right now. Please try again in a moment.' };
     }
   },
 
